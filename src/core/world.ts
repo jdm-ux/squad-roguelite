@@ -1,11 +1,27 @@
-import { ALLY, ENEMY, Ev, GRID_CELL, MAX_ACTIONS, MAX_ENTITIES, MAX_EVENTS, MAX_SHOTS, TICK_RATE } from './constants';
+import { ALLY, ENEMY, Ev, GRID_CELL, MAX_ACTIONS, MAX_ENTITIES, MAX_EVENTS, MAX_RADIUS, MAX_SHOTS, TICK_RATE } from './constants';
 import type { Content, UnitDef } from './content';
+import { FlowField } from './flow';
 import { Grid } from './grid';
+import { buildMods, type Mods } from './loot';
 import type { Rng } from './rng';
 import type { TileMap } from './tilemap';
 import { stepTargeting } from './targeting';
-import { stepCombat, stepProjectiles } from './combat';
+import { stepCombat, stepHazards, stepProjectiles } from './combat';
 import { stepFormation, stepMovement } from './movement';
+
+/** An area that hits everything inside it at tick `at`. */
+export interface Hazard {
+  x: number; y: number; radius: number; damage: number; knockback: number;
+  /** Side that gets hurt. */
+  hits: number;
+  from: number;
+  at: number;
+  /** Shown on the ground as a warning. */
+  warn: boolean;
+}
+
+/** Sleeping enemies notice the hero within this distance, if nothing is in the way. */
+const NOTICE = 285;
 
 export class World {
   tick = 0;
@@ -50,6 +66,17 @@ export class World {
   readonly detourX = new Float32Array(MAX_ENTITIES);
   readonly detourY = new Float32Array(MAX_ENTITIES);
   readonly detourUntil = new Int32Array(MAX_ENTITIES);
+  /** Merge level, 1 and up. */
+  readonly tier = new Uint8Array(MAX_ENTITIES);
+  /** Multiplies damage and healing. */
+  readonly power = new Float32Array(MAX_ENTITIES);
+  readonly gold = new Float32Array(MAX_ENTITIES);
+  /** Sleeping enemies stand still until their pack is woken. */
+  readonly awake = new Uint8Array(MAX_ENTITIES);
+  readonly pack = new Int16Array(MAX_ENTITIES);
+  readonly markedUntil = new Int32Array(MAX_ENTITIES);
+  /** 1 when nothing solid lies between this unit and the hero (refreshed every few ticks). */
+  readonly seesHero = new Uint8Array(MAX_ENTITIES);
   readonly lastHitTick = new Int32Array(MAX_ENTITIES);
   readonly lastActTick = new Int32Array(MAX_ENTITIES);
   readonly aimX = new Float32Array(MAX_ENTITIES);
@@ -69,9 +96,13 @@ export class World {
   readonly shotRadius = new Float32Array(MAX_SHOTS);
   readonly shotDamage = new Float32Array(MAX_SHOTS);
   readonly shotKnock = new Float32Array(MAX_SHOTS);
+  readonly shotSplash = new Float32Array(MAX_SHOTS);
+  readonly shotPierce = new Uint8Array(MAX_SHOTS);
+  readonly shotLastHit = new Int32Array(MAX_SHOTS);
+  readonly shotFromHero = new Uint8Array(MAX_SHOTS);
   readonly shotDiesAt = new Int32Array(MAX_SHOTS);
 
-  // --- events emitted by the latest step ---
+  // --- events since the last clearEvents(); extra ones are dropped, so headless runs can ignore them ---
   eventCount = 0;
   readonly evType = new Uint8Array(MAX_EVENTS);
   readonly evX = new Float32Array(MAX_EVENTS);
@@ -94,6 +125,15 @@ export class World {
   allyCount = 0;
   enemyCount = 0;
 
+  hazards: Hazard[] = [];
+  /** Effects of the equipped loot. */
+  mods: Mods = buildMods([]);
+  /** Minions that count toward squad size: not the hero, not temporary summons. */
+  minions = 0;
+  kills = 0;
+  goldDropped = 0;
+  readonly flow: FlowField;
+
   /** Debug switches. */
   heroSafe = false;
   allSafe = false;
@@ -109,7 +149,7 @@ export class World {
   private readonly dying: number[] = [];
   private readonly freeShots: number[] = [];
 
-  constructor(readonly content: Content, readonly map: TileMap, readonly rng: Rng, heroId = content.heroes[0]!.id) {
+  constructor(readonly content: Content, readonly map: TileMap, readonly rng: Rng, heroId = content.heroes[0]!.id, startX = map.width / 2, startY = map.height / 2) {
     const { width, height } = map;
     this.grids = [
       new Grid(width, height, GRID_CELL, MAX_ENTITIES),
@@ -117,8 +157,9 @@ export class World {
     ];
     this.gridAll = new Grid(width, height, GRID_CELL, MAX_ENTITIES);
     this.heroDef = this.requireDef(heroId);
-    this.heroX = width / 2;
-    this.heroY = height / 2;
+    this.flow = new FlowField(map);
+    this.heroX = startX;
+    this.heroY = startY;
     this.respawnHero();
   }
 
@@ -156,6 +197,13 @@ export class World {
       const cd = def.actions[a]?.cooldown ?? 0;
       this.readyAt[e * MAX_ACTIONS + a] = this.tick + this.rng.int(cd + 1); // desync volleys
     }
+    this.tier[e] = 1;
+    this.power[e] = 1;
+    this.gold[e] = def.gold;
+    this.awake[e] = 1;
+    this.pack[e] = -1;
+    this.markedUntil[e] = 0;
+    this.seesHero[e] = 1;
     this.expiresAt[e] = def.lifetime ? this.tick + def.lifetime : 0;
     this.owner[e] = owner;
     this.ownerGen[e] = owner >= 0 ? this.gen[owner]! : 0;
@@ -170,22 +218,67 @@ export class World {
     return e;
   }
 
-  kill(e: number): void {
+  /** Strengthen a fresh unit. */
+  scale(e: number, tier: number, hp: number, power: number, size = 1): void {
+    this.tier[e] = tier;
+    this.hp[e]! *= hp;
+    this.maxHp[e]! *= hp;
+    this.power[e]! *= power;
+    this.radius[e] = Math.min(MAX_RADIUS, this.radius[e]! * size);
+  }
+
+  sleep(e: number, pack: number): void {
+    this.awake[e] = 0;
+    this.pack[e] = pack;
+  }
+
+  wake(e: number): void {
+    if (this.awake[e]) return;
+    const pack = this.pack[e]!;
+    for (let o = 0; o < this.high; o++) if (this.alive[o] && this.pack[o] === pack) this.awake[o] = 1;
+  }
+
+  /** `quiet` removes a unit without counting as a death (selling, merging). */
+  kill(e: number, quiet = false): void {
     if (!this.alive[e]) return;
     this.alive[e] = 0;
     this.dying.push(e);
     if (this.faction[e] === ALLY) this.allyCount--;
-    else this.enemyCount--;
+    else {
+      this.enemyCount--;
+    }
+    if (!quiet && this.faction[e] === ENEMY) {
+      this.kills++;
+      this.goldDropped += this.gold[e]!;
+      if (this.gold[e]! > 0) this.emit(Ev.Gold, this.x[e]!, this.y[e]!, this.gold[e]!, this.def[e]!, ENEMY);
+    }
+    if (!quiet) this.lastWords(e);
     const owner = this.owner[e]!;
     if (owner >= 0 && this.gen[owner] === this.ownerGen[e] && this.summons[owner]! > 0) this.summons[owner]!--;
     if (e === this.hero) this.hero = -1;
-    this.emit(Ev.Death, this.x[e]!, this.y[e]!, this.radius[e]!, this.def[e]!, this.faction[e]!);
+    if (!quiet) this.emit(Ev.Death, this.x[e]!, this.y[e]!, this.radius[e]!, this.def[e]!, this.faction[e]!);
+  }
+
+  private lastWords(e: number): void {
+    const m = this.mods;
+    const ally = this.faction[e] === ALLY;
+    if (e === this.hero || this.def[e] === this.heroDef.index) return;
+    const share = ally ? m.deathBlast : m.corpseBlast;
+    if (share <= 0) return;
+    this.hazards.push({
+      x: this.x[e]!, y: this.y[e]!, radius: ally ? m.deathBlastRadius : m.corpseBlastRadius,
+      damage: Math.min(this.maxHp[e]!, 2000) * share, knockback: 40, hits: ENEMY,
+      from: this.tick, at: this.tick + 2, warn: false,
+    });
   }
 
   /** (sx, sy) is where the blow came from; it sets the knockback direction. */
   damage(e: number, amount: number, sx: number, sy: number, knockback: number): void {
     if (!this.alive[e]) return;
     this.lastHitTick[e] = this.tick;
+    if (!this.awake[e]) this.wake(e);
+    if (this.tick < this.markedUntil[e]!) amount *= 1 + this.mods.heroMark;
+    if (this.faction[e] === ALLY && this.mods.smallSquad > 0 && this.minions <= this.mods.smallSquadMax) amount *= Math.max(0.1, 1 - this.mods.smallSquad);
     if (knockback > 0) {
       const dx = this.x[e]! - sx;
       const dy = this.y[e]! - sy;
@@ -201,11 +294,11 @@ export class World {
     else this.kill(e);
   }
 
-  shoot(faction: number, x: number, y: number, dx: number, dy: number, speed: number, radius: number, damage: number, knock: number, reach: number): void {
+  shoot(faction: number, x: number, y: number, dx: number, dy: number, speed: number, radius: number, damage: number, knock: number, reach: number): number {
     let s: number;
     if (this.freeShots.length) s = this.freeShots.pop()!;
     else if (this.shotHigh < MAX_SHOTS) s = this.shotHigh++;
-    else return;
+    else return -1;
     this.shotCount++;
     this.shotAlive[s] = 1;
     this.shotFaction[s] = faction;
@@ -216,7 +309,10 @@ export class World {
     this.shotRadius[s] = radius;
     this.shotDamage[s] = damage;
     this.shotKnock[s] = knock;
+    this.shotSplash[s] = this.shotPierce[s] = this.shotFromHero[s] = 0;
+    this.shotLastHit[s] = -1;
     this.shotDiesAt[s] = this.tick + Math.ceil((reach / speed) * TICK_RATE);
+    return s;
   }
 
   removeShot(s: number): void {
@@ -237,6 +333,9 @@ export class World {
     this.evFaction[i] = faction;
   }
 
+  /** Whoever shows events calls this after reading them. */
+  clearEvents(): void { this.eventCount = 0; }
+
   /** Current target if it is still the same living entity, else -1. */
   liveTarget(e: number): number {
     const t = this.target[e]!;
@@ -251,7 +350,6 @@ export class World {
   /** Advance the battle by one tick (1/30 s). */
   step(): void {
     this.tick++;
-    this.eventCount = 0;
     while (this.dying.length) this.free.push(this.dying.pop()!);
 
     for (let e = 0; e < this.high; e++) {
@@ -264,13 +362,19 @@ export class World {
       this.heroY = this.y[this.hero]!;
     }
 
+    this.flow.aimAt(this.heroX, this.heroY);
+    this.minions = 0;
     let allies = 0;
     let enemies = 0;
     let all = 0;
     for (let e = 0; e < this.high; e++) {
       if (!this.alive[e]) continue;
       this.allIds[all++] = e;
-      if (this.faction[e] === ALLY) this.ids[ALLY][allies++] = e;
+      if ((this.tick + e) % 6 === 0) this.look(e);
+      if (this.faction[e] === ALLY) {
+        this.ids[ALLY][allies++] = e;
+        if (e !== this.hero && !this.expiresAt[e]) this.minions++;
+      }
       else this.ids[ENEMY][enemies++] = e;
     }
     this.grids[ALLY].build(this.ids[ALLY], allies, this.x, this.y);
@@ -280,8 +384,17 @@ export class World {
     stepFormation(this, allies);
     stepTargeting(this);
     stepCombat(this);
+    stepHazards(this);
     stepMovement(this);
     stepProjectiles(this);
+  }
+
+  private look(e: number): void {
+    const dx = this.heroX - this.x[e]!;
+    const dy = this.heroY - this.y[e]!;
+    const clear = this.map.lineClear(this.x[e]!, this.y[e]!, this.heroX, this.heroY);
+    this.seesHero[e] = clear ? 1 : 0;
+    if (!this.awake[e] && clear && this.hero >= 0 && dx * dx + dy * dy < NOTICE * NOTICE) this.wake(e);
   }
 
   /** Cheap fingerprint of the battle state, for reproducibility tests. */

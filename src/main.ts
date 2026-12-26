@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { BattleScene } from './scenes/battle';
+import { RunScene } from './scenes/runScene';
 import { colors } from './theme';
 import { initUi } from './ui/dom';
 import './ui/ui.css';
@@ -17,7 +18,7 @@ const game = new Phaser.Game({
   render: { antialias: true, powerPreference: 'high-performance' },
   audio: { noAudio: true },
   banner: false,
-  scene: [BattleScene],
+  scene: [RunScene, BattleScene],
 });
 
 window.addEventListener('resize', () => {

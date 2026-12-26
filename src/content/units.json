@@ -1,36 +1,42 @@
 [
   {
-    "id": "guard", "role": "tank", "hp": 260, "speed": 118, "radius": 13, "mass": 4, "threat": 2.2,
+    "id": "guard", "cost": 3, "role": "tank", "hp": 260, "speed": 118, "radius": 13, "mass": 4, "threat": 2.2,
     "actions": [
       { "kind": "melee", "damage": 12, "range": 12, "cooldown": 1.0, "knockback": 60 },
       { "kind": "taunt", "radius": 110, "duration": 2.5, "cooldown": 7 }
     ]
   },
   {
-    "id": "blade", "role": "melee", "hp": 130, "speed": 150, "radius": 10, "mass": 1.5,
+    "id": "blade", "cost": 3, "role": "melee", "hp": 130, "speed": 150, "radius": 10, "mass": 1.5,
     "actions": [
       { "kind": "melee", "damage": 17, "range": 14, "cooldown": 0.65, "knockback": 25 },
       { "kind": "nova", "damage": 22, "radius": 58, "cooldown": 5, "minTargets": 3, "knockback": 90 }
     ]
   },
   {
-    "id": "bow", "role": "ranged", "hp": 75, "speed": 130, "radius": 9, "mass": 1,
+    "id": "bow", "cost": 3, "role": "ranged", "hp": 75, "speed": 130, "radius": 9, "mass": 1,
     "actions": [
       { "kind": "projectile", "damage": 24, "range": 240, "cooldown": 1.0, "speed": 460, "radius": 4 }
     ]
   },
   {
-    "id": "mender", "role": "support", "hp": 85, "speed": 130, "radius": 9, "mass": 1,
+    "id": "mender", "cost": 4, "role": "support", "hp": 85, "speed": 130, "radius": 9, "mass": 1,
     "actions": [
       { "kind": "heal", "amount": 14, "range": 170, "cooldown": 1.1 },
       { "kind": "projectile", "damage": 6, "range": 180, "cooldown": 1.4, "speed": 380, "radius": 4 }
     ]
   },
   {
-    "id": "caller", "role": "summoner", "hp": 80, "speed": 125, "radius": 10, "mass": 1,
+    "id": "caller", "cost": 4, "role": "summoner", "hp": 80, "speed": 125, "radius": 10, "mass": 1,
     "actions": [
       { "kind": "projectile", "damage": 9, "range": 200, "cooldown": 1.4, "speed": 380, "radius": 4 },
       { "kind": "summon", "unit": "wisp", "count": 1, "max": 3, "cooldown": 3 }
+    ]
+  },
+  {
+    "id": "lobber", "cost": 5, "role": "ranged", "hp": 70, "speed": 118, "radius": 10, "mass": 1.2,
+    "actions": [
+      { "kind": "projectile", "damage": 22, "range": 210, "cooldown": 1.9, "speed": 300, "radius": 6, "splash": 55, "knockback": 40 }
     ]
   },
   {

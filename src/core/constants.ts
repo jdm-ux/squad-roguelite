@@ -5,12 +5,12 @@ export const DT = 1 / TICK_RATE;
 export const MAX_ENTITIES = 1024;
 export const MAX_SHOTS = 1024;
 export const MAX_EVENTS = 1024;
-export const MAX_ACTIONS = 2;
-export const MAX_RADIUS = 24;
+export const MAX_ACTIONS = 4;
+export const MAX_RADIUS = 32;
 export const GRID_CELL = 48;
 
 export const ALLY = 0;
 export const ENEMY = 1;
 
 /** Things the renderer (and later audio) may react to. Logic never reads these. */
-export const Ev = { Death: 0, Heal: 1, Nova: 2, Taunt: 3, Summon: 4, ShotHit: 5 } as const;
+export const Ev = { Death: 0, Heal: 1, Nova: 2, Taunt: 3, Summon: 4, ShotHit: 5, Blast: 6, Gold: 7, Merge: 8 } as const;

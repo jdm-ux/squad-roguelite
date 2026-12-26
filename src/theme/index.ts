@@ -1,7 +1,8 @@
 import theme from './theme.json';
 import strings from './strings.json';
 
-export type ShapeName = 'circle' | 'square' | 'triangle' | 'diamond' | 'hexagon' | 'star' | 'chevron' | 'cross' | 'ringdot';
+export type ShapeName = 'circle' | 'square' | 'triangle' | 'diamond' | 'hexagon' | 'star' | 'chevron' | 'cross' | 'ringdot'
+  | 'pentagon' | 'octagon' | 'chest' | 'coins' | 'cage' | 'portal';
 export interface SpriteTheme { shape: ShapeName; color: string; scale?: number }
 
 export const colors = theme.colors;
@@ -16,6 +17,12 @@ export function spriteFor(id: string): SpriteTheme {
 export function nameOf(id: string): string {
   return (strings.names as Record<string, string>)[id] ?? id;
 }
+
+export function aboutOf(id: string): string {
+  return (strings.about as Record<string, string>)[id] ?? '';
+}
+
+export const howToPlay: readonly string[] = strings.title.how;
 
 /** Look up player-facing text by dotted key and fill in {placeholders}. */
 export function t(key: string, vars: Record<string, string | number> = {}): string {

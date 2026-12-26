@@ -44,8 +44,15 @@ export function stepFormation(w: World, allies: number): void {
     if (e === w.hero) continue;
     const slot = rankCount[w.content.defs[w.def[e]!]!.rank]!++;
     const dist = SLOT_SPACING * Math.sqrt(slot + 2.5);
-    w.slotX[e] = spiralX[slot]! * dist;
-    w.slotY[e] = spiralY[slot]! * dist;
+    let sx = spiralX[slot]! * dist;
+    let sy = spiralY[slot]! * dist;
+    // near walls, pull the spot in until the hero could walk straight to it
+    for (let n = 0; n < 3 && !w.map.lineClear(w.heroX, w.heroY, w.heroX + sx, w.heroY + sy); n++) {
+      sx *= n < 2 ? 0.55 : 0;
+      sy *= n < 2 ? 0.55 : 0;
+    }
+    w.slotX[e] = sx;
+    w.slotY[e] = sy;
   }
 }
 
@@ -113,11 +120,12 @@ export function stepMovement(w: World): void {
       const s = def.speed / Math.max(1, len);
       wx = w.moveX * s;
       wy = w.moveY * s;
-    } else {
+    } else if (w.awake[e]) {
       let gx = 0; // goal offset
       let gy = 0;
       let speed = def.speed;
       let moving = false;
+      let follow = false; // heading for the hero, so walls can be walked around
       const t = w.liveTarget(e);
       const isAlly = w.faction[e] === ALLY;
 
@@ -135,7 +143,7 @@ export function stepMovement(w: World): void {
       if (target >= 0 && def.chases) {
         gx = w.x[target]! - x;
         gy = w.y[target]! - y;
-        const gap = Math.sqrt(gx * gx + gy * gy) - def.radius - w.radius[target]!;
+        const gap = Math.sqrt(gx * gx + gy * gy) - w.radius[e]! - w.radius[target]!;
         moving = gap > def.engageRange * 0.85 || w.tick < w.noShotUntil[e]!;
         w.settled[e] = 0;
       } else if (isAlly) {
@@ -147,6 +155,7 @@ export function stepMovement(w: World): void {
         else if (d < 9) w.settled[e] = 1;
         if (!w.settled[e]) {
           moving = true;
+          follow = true;
           const boost = Math.min(1, d / 70);
           speed = Math.max(speed * Math.max(0.45, boost), heroSpeed * CATCH_UP * boost);
         }
@@ -154,12 +163,20 @@ export function stepMovement(w: World): void {
         gx = w.heroX - x;
         gy = w.heroY - y;
         moving = gx * gx + gy * gy > 900;
+        follow = true;
       }
 
       if (moving) {
         const d = Math.sqrt(gx * gx + gy * gy) || 1;
         gx /= d;
         gy /= d;
+        if (follow && !w.seesHero[e]) {
+          w.flow.direction(x, y);
+          if (w.flow.dx !== 0 || w.flow.dy !== 0) {
+            gx = w.flow.dx;
+            gy = w.flow.dy;
+          }
+        }
         if (w.tick < w.detourUntil[e]!) {
           gx = w.detourX[e]!;
           gy = w.detourY[e]!;
@@ -178,7 +195,7 @@ export function stepMovement(w: World): void {
     w.map.collide(
       x + (vx + w.knockX[e]!) * DT + pushX[e]!,
       y + (vy + w.knockY[e]!) * DT + pushY[e]!,
-      def.radius,
+      w.radius[e]!,
       hit,
     );
     w.x[e] = hit.x;

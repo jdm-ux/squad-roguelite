@@ -8,7 +8,7 @@ import { Rng } from '../src/core/rng';
 import { Sandbox } from '../src/core/sandbox';
 import { TileMap, makeTestRoom } from '../src/core/tilemap';
 import { World } from '../src/core/world';
-import { sprites } from '../src/theme';
+import { aboutOf, sprites } from '../src/theme';
 import strings from '../src/theme/strings.json';
 
 const content = loadContent();
@@ -39,6 +39,14 @@ describe('content', () => {
     for (const d of content.defs) {
       expect(strings.names, d.id).toHaveProperty(d.id);
       expect(sprites, d.id).toHaveProperty(d.id);
+    }
+  });
+
+  it('every loot item has a name, a sprite and a description', () => {
+    for (const l of content.loot) {
+      expect(strings.names, l.id).toHaveProperty(l.id);
+      expect(sprites, l.id).toHaveProperty(l.id);
+      expect(aboutOf(l.id), l.id).not.toBe('');
     }
   });
 

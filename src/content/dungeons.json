@@ -1,0 +1,81 @@
+[
+  {
+    "id": "halls",
+    "boss": "colossus",
+    "layout": {
+      "gridCols": 5,
+      "gridRows": 3,
+      "cellCols": 22,
+      "cellRows": 18,
+      "tile": 32,
+      "roomMin": 11,
+      "roomMax": 18,
+      "corridor": 4,
+      "loopChance": 0.35,
+      "pillarChance": 0.6
+    },
+    "danger": {
+      "seconds": 30,
+      "statStep": 0.06,
+      "waveEvery": 25,
+      "waveBudget": 7.0,
+      "waveBudgetStep": 3.5,
+      "waveGold": 0.5
+    },
+    "floors": [
+      {
+        "rooms": 9,
+        "roomBudget": 16.0,
+        "enemyPower": 1,
+        "enemies": {
+          "runner": 3,
+          "grunt": 4,
+          "spitter": 1
+        },
+        "chests": 2,
+        "recruits": 1,
+        "caches": 6,
+        "cacheGold": [
+          3,
+          6
+        ]
+      },
+      {
+        "rooms": 10,
+        "roomBudget": 40.0,
+        "enemyPower": 1.8,
+        "enemies": {
+          "runner": 3,
+          "grunt": 4,
+          "spitter": 3,
+          "brute": 1
+        },
+        "chests": 2,
+        "recruits": 1,
+        "caches": 6,
+        "cacheGold": [
+          4,
+          7
+        ]
+      },
+      {
+        "rooms": 11,
+        "roomBudget": 72.0,
+        "enemyPower": 3.2,
+        "enemies": {
+          "runner": 3,
+          "grunt": 4,
+          "spitter": 3,
+          "brute": 2
+        },
+        "chests": 2,
+        "recruits": 1,
+        "caches": 6,
+        "cacheGold": [
+          5,
+          9
+        ]
+      }
+    ]
+  }
+]

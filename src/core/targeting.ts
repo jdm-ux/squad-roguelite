@@ -40,7 +40,7 @@ function search(w: World, e: number, sight: number, current: number): number {
         const end = g.cellStart[cell + 1]!;
         for (let i = g.cellStart[cell]!; i < end; i++) {
           const o = g.items[i]!;
-          if (!w.alive[o]) continue;
+          if (!w.alive[o] || !w.awake[o]) continue;
           const dx = w.x[o]! - ex;
           const dy = w.y[o]! - ey;
           const d = Math.sqrt(dx * dx + dy * dy);
@@ -52,7 +52,8 @@ function search(w: World, e: number, sight: number, current: number): number {
           }
           let score = (d + crowd * w.attackers[o]!) / w.content.defs[w.def[o]!]!.threat;
           if (o === current) score *= KEEP_CURRENT;
-          if (score < bestScore) {
+          // the wall check is the costly part, so only would-be winners get it
+          if (score < bestScore && w.map.lineClear(ex, ey, w.x[o]!, w.y[o]!)) {
             bestScore = score;
             best = o;
           }
@@ -77,7 +78,7 @@ export function stepTargeting(w: World): void {
   const start = w.high ? (w.tick * 61) % w.high : 0;
   for (let n = 0; n < w.high; n++) {
     const e = (start + n) % w.high;
-    if (!w.alive[e] || w.tick < w.tauntUntil[e]!) continue;
+    if (!w.alive[e] || !w.awake[e] || w.tick < w.tauntUntil[e]!) continue;
     const current = w.target[e]!;
     if ((w.tick + e) % RETHINK !== 0) {
       // targetGen is non-zero only when a target was just lost

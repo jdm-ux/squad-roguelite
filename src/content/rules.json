@@ -1,0 +1,21 @@
+{
+  "tiers": [
+    { "hp": 1, "power": 1, "size": 1 },
+    { "hp": 2.7, "power": 2.5, "size": 1.18 },
+    { "hp": 7.2, "power": 6.5, "size": 1.4 }
+  ],
+  "copiesToMerge": 3,
+  "squadCap": 14,
+  "startGold": 9,
+  "startSquad": { "guard": 1, "blade": 2, "bow": 2 },
+  "shopSlots": 4,
+  "rerollBase": 1,
+  "rerollStep": 1,
+  "sellShare": 0.5,
+  "recoverSeconds": 14,
+  "lootSlots": 6,
+  "lootChoices": 3,
+  "lootSkipGold": 5,
+  "heroRegenDelay": 5,
+  "heroRegenPerSecond": 5
+}

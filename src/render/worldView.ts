@@ -1,13 +1,14 @@
 import Phaser from 'phaser';
 import { ALLY, Ev, MAX_ENTITIES } from '../core/constants';
 import type { World } from '../core/world';
+import type { Thing } from '../core/run';
 import { colors, hex, spriteFor } from '../theme';
 import { ATLAS, PX_SIZE, SHAPE_RADIUS, TURNS } from './shapes';
 
 type Img = Phaser.GameObjects.Image;
 
 interface Look { frame: string; tint: number; flash: number; bar: boolean; scale: number; turns: boolean }
-interface Fx { img: Img; life: number; max: number; from: number; to: number; alpha: number; rise: number }
+interface Fx { img: Img; life: number; max: number; from: number; to: number; alpha: number; rise: number; chase: boolean; x: number; y: number }
 
 const MAX_FX = 256;
 const BAR_H = 3;
@@ -19,7 +20,14 @@ export class WorldView {
   showLeash = false;
   private world!: World;
   private looks: Look[] = [];
-  private readonly floor: Phaser.GameObjects.Graphics;
+  private floor: Img | null = null;
+  private floorKey = '';
+  private floors = 0;
+  private readonly groundLayer: Phaser.GameObjects.Layer;
+  private readonly thingLayer: Phaser.GameObjects.Layer;
+  private readonly ground: Phaser.GameObjects.Graphics;
+  private things: { thing: Thing; img: Img }[] = [];
+  private time = 0;
   private readonly leash: Phaser.GameObjects.Graphics;
   private readonly heroRing: Img;
   private readonly unitLayer: Phaser.GameObjects.Layer;
@@ -27,6 +35,7 @@ export class WorldView {
   private readonly shotLayer: Phaser.GameObjects.Layer;
   private readonly fxLayer: Phaser.GameObjects.Layer;
   private readonly units: Img[] = [];
+  private readonly pips: Img[] = [];
   private readonly barBack: Img[] = [];
   private readonly barFill: Img[] = [];
   private readonly shots: Img[] = [];
@@ -34,12 +43,15 @@ export class WorldView {
   private readonly fxFree: Fx[] = [];
   /** What each unit sprite currently shows, to skip redundant setters. */
   private readonly shownGen = new Uint32Array(MAX_ENTITIES);
+  /** 0 plain, 1 just hit, 2 marked by the hero. */
   private readonly flashing = new Uint8Array(MAX_ENTITIES);
   private readonly allyShot = hex(colors.allyShot);
   private readonly enemyShot = hex(colors.enemyShot);
 
   constructor(private readonly scene: Phaser.Scene) {
-    this.floor = scene.add.graphics();
+    this.groundLayer = scene.add.layer();
+    this.ground = scene.add.graphics();
+    this.thingLayer = scene.add.layer();
     this.leash = scene.add.graphics();
     this.heroRing = scene.add.image(0, 0, ATLAS, 'ring').setTint(hex(colors.ring)).setAlpha(0.8);
     this.unitLayer = scene.add.layer();
@@ -48,7 +60,7 @@ export class WorldView {
     this.fxLayer = scene.add.layer();
   }
 
-  setWorld(world: World): void {
+  setWorld(world: World, things: Thing[] = []): void {
     this.world = world;
     this.looks = world.content.defs.map((d) => {
       const s = spriteFor(d.id);
@@ -61,12 +73,18 @@ export class WorldView {
     });
     this.shownGen.fill(0);
     this.flashing.fill(0);
-    for (const list of [this.units, this.barBack, this.barFill, this.shots]) for (const img of list) img.setVisible(false);
+    for (const list of [this.units, this.pips, this.barBack, this.barFill, this.shots]) for (const img of list) img.setVisible(false);
     while (this.fx.length) this.retire(this.fx.length - 1);
+    for (const t of this.things) t.img.destroy();
+    this.things = things.map((thing) => {
+      const look = spriteFor(thing.kind);
+      const img = this.make(this.thingLayer).setFrame(look.shape).setTint(hex(look.color)).setPosition(thing.x, thing.y);
+      return { thing, img: img.setVisible(true) };
+    });
     this.drawFloor();
   }
 
-  /** Call after every logic step: events only live for one step. */
+  /** Turn new events into effects. The scene clears them afterwards. */
   consumeEvents(): void {
     const w = this.world;
     for (let i = 0; i < w.eventCount; i++) {
@@ -80,6 +98,9 @@ export class WorldView {
         case Ev.Nova: this.addFx('ring', x, y, this.looks[w.evDef[i]!]!.tint, s * 0.3, s, 0.9, 0.25); break;
         case Ev.Taunt: this.addFx('ring', x, y, hex(colors.taunt), s, s * 0.25, 0.7, 0.35); break;
         case Ev.Summon: this.addFx('glow', x, y, this.looks[w.evDef[i]!]!.tint, s * 3, s, 0.9, 0.3); break;
+        case Ev.Blast: this.addFx('glow', x, y, hex(colors.blast), s * 0.5, s * 1.25, 0.75, 0.25); this.addFx('ring', x, y, hex(colors.blast), s * 0.4, s, 0.8, 0.25); break;
+        case Ev.Gold: this.addFx('coins', x, y, hex(colors.gold), 0.28, 0.2, 1, 0.6, 0, true); break;
+        case Ev.Merge: this.addFx('ring', x, y, hex(colors.gold), s, s * 5, 1, 0.6); this.addFx('glow', x, y, hex(colors.gold), s * 5, s * 2, 1, 0.5); break;
         case Ev.ShotHit: this.addFx('glow', x, y, hex(colors.hit), s * 2, s * 3.5, 0.6, 0.12); break;
       }
     }
@@ -87,9 +108,11 @@ export class WorldView {
 
   /** alpha: how far we are between the previous and the current tick, 0..1. */
   draw(alpha: number, dt: number): void {
+    this.time += dt;
+    this.drawGround(alpha);
     this.drawUnits(alpha);
     this.drawShots(alpha);
-    this.drawFx(dt);
+    this.drawFx(dt, alpha);
     this.drawLeash(alpha);
   }
 
@@ -106,6 +129,7 @@ export class WorldView {
     const enemyBar = hex(colors.enemyBar);
     for (let e = this.units.length; e < w.high; e++) {
       this.units[e] = this.make(this.unitLayer);
+      this.pips[e] = this.make(this.barLayer).setTint(hex(colors.gold)).setScale(0.3);
       this.barBack[e] = this.make(this.barLayer).setTint(hex(colors.barBack));
       this.barFill[e] = this.make(this.barLayer).setOrigin(0, 0.5);
     }
@@ -113,9 +137,10 @@ export class WorldView {
       const img = this.units[e]!;
       const back = this.barBack[e]!;
       const fill = this.barFill[e]!;
+      const pip = this.pips[e]!;
       if (e >= w.high || !w.alive[e]) {
         if (img.visible) {
-          img.visible = back.visible = fill.visible = false;
+          img.visible = back.visible = fill.visible = pip.visible = false;
         }
         continue;
       }
@@ -124,8 +149,10 @@ export class WorldView {
       if (this.shownGen[e] !== w.gen[e]) {
         this.shownGen[e] = w.gen[e]!;
         this.flashing[e] = 0;
-        img.setFrame(look.frame).setTint(look.tint).setScale(look.scale);
+        img.setFrame(look.frame).setTint(look.tint).setScale(look.scale * (w.radius[e]! / w.content.defs[def]!.radius));
         img.rotation = 0;
+        const tier = w.tier[e]!;
+        if (tier > 1) pip.setFrame(tier === 2 ? 'pip1' : 'pip2');
         fill.setTint(w.faction[e] === ALLY ? allyBar : enemyBar);
       }
       let x = lerp(w.px[e]!, w.x[e]!, alpha);
@@ -136,6 +163,9 @@ export class WorldView {
       y += w.aimY[e]! * lunge;
       img.setPosition(x, y);
       img.visible = true;
+      img.alpha = w.awake[e] ? 1 : 0.5;
+      pip.visible = w.tier[e]! > 1;
+      if (pip.visible) pip.setPosition(x, y + w.radius[e]! + 5);
 
       if (look.turns) {
         const vx = w.vx[e]!;
@@ -144,10 +174,10 @@ export class WorldView {
         const want = sinceAct < 10 || !moving ? Math.atan2(w.aimY[e]!, w.aimX[e]!) : Math.atan2(vy, vx);
         img.rotation = Phaser.Math.Angle.RotateTo(img.rotation, want, 0.18);
       }
-      const flash = w.tick - w.lastHitTick[e]! < 3 ? 1 : 0;
+      const flash = w.tick - w.lastHitTick[e]! < 3 ? 1 : w.tick < w.markedUntil[e]! ? 2 : 0;
       if (flash !== this.flashing[e]) {
         this.flashing[e] = flash;
-        img.setTint(flash ? look.flash : look.tint);
+        img.setTint(flash === 1 ? look.flash : flash === 2 ? blend(look.tint, hex(colors.gold), 0.6) : look.tint);
       }
 
       const f = w.hp[e]! / w.maxHp[e]!;
@@ -182,11 +212,11 @@ export class WorldView {
     }
   }
 
-  private addFx(frame: string, x: number, y: number, tint: number, from: number, to: number, alpha: number, seconds: number, rise = 0): void {
+  private addFx(frame: string, x: number, y: number, tint: number, from: number, to: number, alpha: number, seconds: number, rise = 0, chase = false): void {
     let f = this.fxFree.pop();
     if (!f) {
       if (this.fx.length >= MAX_FX) return;
-      f = { img: this.make(this.fxLayer), life: 0, max: 1, from: 0, to: 0, alpha: 1, rise: 0 };
+      f = { img: this.make(this.fxLayer), life: 0, max: 1, from: 0, to: 0, alpha: 1, rise: 0, chase: false, x: 0, y: 0 };
     }
     f.life = 0;
     f.max = seconds;
@@ -194,6 +224,9 @@ export class WorldView {
     f.to = to;
     f.alpha = alpha;
     f.rise = rise;
+    f.chase = chase;
+    f.x = x;
+    f.y = y;
     f.img.setFrame(frame).setTint(tint).setPosition(x, y).setScale(from).setAlpha(alpha).setVisible(true);
     this.fx.push(f);
   }
@@ -206,7 +239,8 @@ export class WorldView {
     this.fx.pop();
   }
 
-  private drawFx(dt: number): void {
+  private drawFx(dt: number, alpha: number): void {
+    const hero = this.heroPosition(alpha);
     for (let i = this.fx.length - 1; i >= 0; i--) {
       const f = this.fx[i]!;
       f.life += dt;
@@ -217,6 +251,7 @@ export class WorldView {
       }
       f.img.setScale(lerp(f.from, f.to, k)).setAlpha(f.alpha * (1 - k));
       f.img.y -= f.rise * dt;
+      if (f.chase) f.img.setAlpha(1).setPosition(lerp(f.x, hero.x, k * k), lerp(f.y, hero.y, k * k));
     }
   }
 
@@ -228,20 +263,62 @@ export class WorldView {
     this.leash.lineStyle(1, hex(colors.leash), 0.4).strokeCircle(h.x, h.y, this.world.formationRadius);
   }
 
+  /** Attack warnings and the exit, all drawn flat on the floor. */
+  private drawGround(alpha: number): void {
+    const w = this.world;
+    const g = this.ground.clear();
+    for (const h of w.hazards) {
+      if (!h.warn) continue;
+      const k = Math.min(1, (w.tick - h.from + alpha) / (h.at - h.from));
+      g.fillStyle(hex(colors.danger), 0.18).fillCircle(h.x, h.y, h.radius);
+      g.fillStyle(hex(colors.danger), 0.3).fillCircle(h.x, h.y, h.radius * k);
+      g.lineStyle(2, hex(colors.danger), 0.9).strokeCircle(h.x, h.y, h.radius);
+    }
+    for (const { thing, img } of this.things) {
+      img.visible = !thing.used;
+      if (thing.used) continue;
+      const pulse = 1 + Math.sin(this.time * 3) * 0.06;
+      if (thing.kind === 'exit') {
+        img.setScale(1.5 * pulse);
+        img.rotation = this.time;
+      } else img.setScale((thing.kind === 'cache' ? 0.45 : 0.7) * pulse);
+    }
+  }
+
+  /** The floor never changes, so it is painted once into a texture and drawn as one image. */
   private drawFloor(): void {
     const { map } = this.world;
-    const g = this.floor.clear();
     const t = map.tile;
-    g.fillStyle(hex(colors.floorA)).fillRect(0, 0, map.width, map.height);
-    g.fillStyle(hex(colors.floorB));
-    for (let r = 0; r < map.rows; r += 2) for (let c = (r / 2) % 2 ? 2 : 0; c < map.cols; c += 4) g.fillRect(c * t, r * t, t * 2, t * 2);
+    if (this.floor) {
+      this.floor.destroy();
+      this.scene.textures.remove(this.floorKey);
+    }
+    this.floorKey = `floor${++this.floors}`;
+    const tex = this.scene.textures.createCanvas(this.floorKey, map.width, map.height)!;
+    const g = tex.getContext();
+    g.fillStyle = colors.void;
+    g.fillRect(0, 0, map.width, map.height);
     for (let r = 0; r < map.rows; r++) {
       for (let c = 0; c < map.cols; c++) {
-        if (!map.isSolid(c, r)) continue;
-        g.fillStyle(hex(colors.wall)).fillRect(c * t, r * t, t, t);
-        g.fillStyle(hex(colors.wallTop)).fillRect(c * t + 3, r * t + 3, t - 6, t - 6);
+        if (!map.isSolid(c, r)) {
+          g.fillStyle = ((c >> 1) + (r >> 1)) % 2 ? colors.floorA : colors.floorB;
+          g.fillRect(c * t, r * t, t, t);
+          continue;
+        }
+        // only walls that border a floor are worth showing
+        let edge = false;
+        for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (!map.isSolid(c + i, r + j)) edge = true;
+        if (!edge) continue;
+        g.fillStyle = colors.wall;
+        g.fillRect(c * t, r * t, t, t);
+        g.fillStyle = colors.wallTop;
+        g.fillRect(c * t + 3, r * t + 3, t - 6, t - 6);
       }
     }
+    tex.refresh();
+    tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    this.floor = this.scene.make.image({ key: this.floorKey }, false).setOrigin(0, 0);
+    this.groundLayer.add(this.floor);
   }
 
   private make(layer: Phaser.GameObjects.Layer): Img {

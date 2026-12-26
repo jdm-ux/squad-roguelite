@@ -43,6 +43,7 @@ export class BattleScene extends Phaser.Scene {
     this.router = new InputRouter(this);
     this.view = new WorldView(this);
     const ui = document.getElementById('ui')!;
+    ui.replaceChildren();
     this.hud = new Hud(ui, () => this.setPaused(false));
     this.debug = new DebugPanel(ui, this.content, {
       spawnAlly: (id, n) => this.sandbox.addAllies(id, n),
@@ -111,6 +112,7 @@ export class BattleScene extends Phaser.Scene {
       this.sandbox.step();
       this.perf.logicStep(performance.now() - start);
       this.view.consumeEvents();
+      this.sandbox.world.clearEvents();
     }
   }
 

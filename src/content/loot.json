@@ -1,0 +1,12 @@
+[
+  { "id": "twinString", "effects": [{ "kind": "extraShots", "role": "ranged", "value": 1 }] },
+  { "id": "needleTips", "effects": [{ "kind": "pierce", "role": "ranged", "value": 2 }] },
+  { "id": "spikedPlate", "effects": [{ "kind": "thorns", "role": "tank", "value": 1.2 }] },
+  { "id": "redCharm", "effects": [{ "kind": "lifesteal", "role": "melee", "value": 0.25 }, { "kind": "haste", "role": "melee", "value": 0.15 }] },
+  { "id": "lastSpark", "effects": [{ "kind": "deathBlast", "value": 0.8, "radius": 85 }] },
+  { "id": "chainFuse", "effects": [{ "kind": "corpseBlast", "value": 0.3, "radius": 60 }] },
+  { "id": "echoBell", "effects": [{ "kind": "extraSummons", "value": 2 }, { "kind": "haste", "role": "summoner", "value": 0.5 }] },
+  { "id": "sharpCup", "effects": [{ "kind": "healStrike", "value": 1.5 }] },
+  { "id": "bannerPin", "effects": [{ "kind": "heroMark", "value": 0.4, "seconds": 4 }] },
+  { "id": "smallBand", "effects": [{ "kind": "smallSquad", "max": 7, "value": 0.4 }] }
+]

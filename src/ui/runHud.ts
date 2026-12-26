@@ -1,0 +1,194 @@
+import { ENEMY, TICK_RATE } from '../core/constants';
+import { rules, type Member, type Notice, type Run } from '../core/run';
+import { iconUrl } from '../render/shapes';
+import { aboutOf, colors, nameOf, spriteFor, t } from '../theme';
+import { button, el } from './dom';
+import { setText } from './hud';
+
+export interface RunActions {
+  buy(i: number): void;
+  reroll(): void;
+  sell(uid: number): void;
+  leave(): void;
+  resume(): void;
+  quit(): void;
+}
+
+const icon = (id: string, className = 'icon') => el('img', { src: iconUrl(id), alt: '', className });
+
+/** Everything on screen during a run. Rebuilds a part only when what it shows has changed. */
+export class RunHud {
+  private readonly floor = el('p', { className: 'floor-name' });
+  private readonly dangerText = el('span');
+  private readonly dangerFill = el('i');
+  private readonly hpFill = el('i');
+  private readonly hpText = el('span');
+  private readonly goldText = el('p', { className: 'gold' });
+  private readonly bossBox: HTMLElement;
+  private readonly bossName = el('span');
+  private readonly bossFill = el('i');
+  private readonly toasts = el('div', { className: 'toasts', ariaLive: 'polite' });
+  private readonly leave: HTMLElement;
+  private readonly squad = el('div', { className: 'squad-grid' });
+  private readonly squadTitle = el('h2');
+  private readonly sellRow = el('div', { className: 'sell-row' });
+  private readonly shop = el('div', { className: 'shop' });
+  private readonly loot = el('div', { className: 'loot-grid' });
+  private readonly pause: HTMLElement;
+  private readonly map = el('canvas', { className: 'minimap' });
+  private readonly shown = new Map<HTMLElement, string>();
+  private selected = -1;
+
+  constructor(root: HTMLElement, private readonly on: RunActions) {
+    this.bossBox = el('div', { className: 'boss', hidden: true }, this.bossName, el('div', { className: 'bar boss-bar' }, this.bossFill));
+    this.leave = el('div', { className: 'leave', hidden: true }, button(t('run.leave'), on.leave, 'primary'), el('p', {}, t('run.leaveNote')));
+    this.pause = el('div', { className: 'pause run-pause', hidden: true },
+      el('h1', {}, t('hud.paused')), el('p', {}, t('run.pausedNote')),
+      button(t('hud.resume'), on.resume, 'primary'), button(t('run.quit'), on.quit));
+    root.append(el('div', { className: 'run' },
+      this.pause,
+      el('div', { className: 'status panel' },
+        this.floor,
+        el('div', { className: 'bar hp-bar', title: t('run.health') }, this.hpFill, this.hpText),
+        el('div', { className: 'bar danger-bar' }, this.dangerFill, this.dangerText)),
+      this.bossBox, this.toasts, this.leave, this.map,
+      el('div', { className: 'bottom' },
+        el('div', { className: 'panel squad' }, this.squadTitle, this.squad, this.sellRow),
+        el('div', { className: 'panel shop-box' }, this.goldText, this.shop, el('p', { className: 'keys' }, t('run.controls'))),
+        el('div', { className: 'panel loot' }, el('h2', {}, t('run.loot')), this.loot))));
+  }
+
+  setPaused(on: boolean): void { this.pause.hidden = !on; }
+
+  update(run: Run): void {
+    const w = run.world;
+    setText(this.floor, t('run.floor', { name: nameOf(run.dungeon.id), n: run.floorIndex + 1, max: run.dungeon.floors.length }));
+    setText(this.goldText, t('run.gold', { n: run.gold }));
+    const hp = w.hero >= 0 ? w.hp[w.hero]! : 0;
+    const max = w.hero >= 0 ? w.maxHp[w.hero]! : 1;
+    this.hpFill.style.width = `${(hp / max) * 100}%`;
+    setText(this.hpText, `${Math.ceil(hp)} / ${max}`);
+    this.dangerFill.style.width = `${(run.danger % 1) * 100}%`;
+    setText(this.dangerText, t('run.danger', { n: Math.floor(run.danger) }));
+
+    const bossUp = run.bossAwake && run.boss >= 0;
+    this.bossBox.hidden = !bossUp;
+    if (bossUp) {
+      setText(this.bossName, nameOf(run.dungeon.boss));
+      this.bossFill.style.width = `${(w.hp[run.boss]! / w.maxHp[run.boss]!) * 100}%`;
+    }
+    this.leave.hidden = !run.atExit;
+
+    this.drawShop(run);
+    this.drawSquad(run);
+    this.drawLoot(run);
+    for (const n of run.notices.splice(0)) this.announce(n, run);
+  }
+
+  toast(text: string, kind = ''): void {
+    const node = el('p', { className: `toast ${kind}` }, text);
+    this.toasts.append(node);
+    while (this.toasts.childElementCount > 4) this.toasts.firstElementChild!.remove();
+    setTimeout(() => node.remove(), 2600);
+  }
+
+  private announce(n: Notice, run: Run): void {
+    switch (n.kind) {
+      case 'merge': this.toast(t('run.nMerge', { name: nameOf(n.unit), tier: n.tier }), 'good'); break;
+      case 'recruit': this.toast(t('run.nRecruit', { name: nameOf(n.unit) }), 'good'); break;
+      case 'gold': this.toast(t('run.nGold', { n: n.amount }), 'gold'); break;
+      case 'wave': this.toast(t('run.nWave'), 'bad'); break;
+      case 'boss': this.toast(t('run.nBoss', { name: nameOf(run.dungeon.boss) }), 'bad'); break;
+      case 'floor': this.toast(t('run.floor', { name: nameOf(run.dungeon.id), n: run.floorIndex + 1, max: run.dungeon.floors.length })); break;
+    }
+  }
+
+  /** Replace a part's children, but only when `key` (what it depends on) changes. */
+  private refresh(node: HTMLElement, key: string, build: () => Node[]): void {
+    if (this.shown.get(node) === key) return;
+    this.shown.set(node, key);
+    node.replaceChildren(...build());
+  }
+
+  private drawShop(run: Run): void {
+    const own = (unit: string) => run.squad.filter((m) => m.unit === unit && m.tier === 1).length;
+    const key = run.offers.map((o, i) => `${o.unit}${o.sold}${run.canBuy(i)}${own(o.unit)}${run.hasRoomFor(o.unit)}`).join() + run.rerollCost + (run.gold >= run.rerollCost);
+    this.refresh(this.shop, key, () => [
+      ...run.offers.map((o, i) => {
+        const have = own(o.unit);
+        const merges = have >= rules.copiesToMerge - 1;
+        const note = o.sold ? t('run.sold') : !run.hasRoomFor(o.unit) ? t('run.full') : merges ? t('run.merges') : have ? t('run.owned', { n: have }) : '';
+        const b = button('', () => this.on.buy(i), `card${merges && !o.sold ? ' merges' : ''}`);
+        b.disabled = !run.canBuy(i);
+        b.title = aboutOf(o.unit);
+        b.append(icon(o.unit), el('strong', {}, nameOf(o.unit)), el('span', { className: 'cost' }, t('run.cost', { n: o.cost })), el('small', {}, note));
+        return b;
+      }),
+      (() => {
+        const b = button('', () => this.on.reroll(), 'card reroll');
+        b.disabled = run.gold < run.rerollCost;
+        b.append(el('strong', {}, t('run.reroll')), el('span', { className: 'cost' }, t('run.cost', { n: run.rerollCost })));
+        return b;
+      })(),
+    ]);
+  }
+
+  private drawSquad(run: Run): void {
+    setText(this.squadTitle, t('run.squad', { n: run.squad.length, max: rules.squadCap }));
+    const wait = (m: Member) => (run.onField(m) ? 0 : Math.max(1, Math.ceil((m.backAt - run.world.tick) / TICK_RATE)));
+    const chosen = run.squad.find((m) => m.uid === this.selected);
+    const key = run.squad.map((m) => `${m.uid}.${m.tier}.${wait(m)}`).join() + this.selected;
+    this.refresh(this.squad, key, () => run.squad.map((m) => {
+      const down = wait(m);
+      const name = t('run.tier', { name: nameOf(m.unit), n: m.tier });
+      const b = button('', () => (this.selected = this.selected === m.uid ? -1 : m.uid), `member${down ? ' down' : ''}`);
+      b.title = down ? t('run.back', { name, n: down }) : name;
+      b.ariaLabel = b.title;
+      b.ariaPressed = String(m.uid === this.selected);
+      b.append(icon(m.unit), el('span', { className: 'pips' }, '●'.repeat(m.tier - 1)));
+      if (down) b.append(el('span', { className: 'wait' }, String(down)));
+      return b;
+    }));
+    this.refresh(this.sellRow, chosen ? `${chosen.uid}.${chosen.tier}` : '', () => chosen
+      ? [el('span', {}, t('run.tier', { name: nameOf(chosen.unit), n: chosen.tier })), button(t('run.sell', { n: run.sellValue(chosen) }), () => this.on.sell(chosen.uid))]
+      : []);
+  }
+
+  private drawLoot(run: Run): void {
+    this.refresh(this.loot, run.loot.map((l) => l.id).join(), () => Array.from({ length: rules.lootSlots }, (_, i) => {
+      const item = run.loot[i];
+      if (!item) return el('div', { className: 'slot' });
+      const tip = el('span', { className: 'tip', role: 'tooltip' }, el('strong', {}, nameOf(item.id)), aboutOf(item.id));
+      return el('div', { className: 'slot filled', tabIndex: 0 }, icon(item.id), tip);
+    }));
+  }
+
+  drawMap(run: Run): void {
+    const { map } = run.plan;
+    const s = 3;
+    const c = this.map;
+    if (c.width !== map.cols * s || c.height !== map.rows * s) {
+      c.width = map.cols * s;
+      c.height = map.rows * s;
+    }
+    const g = c.getContext('2d')!;
+    g.clearRect(0, 0, c.width, c.height);
+    g.fillStyle = colors.mapFloor;
+    for (let r = 0; r < map.rows; r++) {
+      for (let k = 0; k < map.cols; k++) {
+        const i = r * map.cols + k;
+        if (run.seen[i] && !map.solid[i]) g.fillRect(k * s, r * s, s, s);
+      }
+    }
+    const dot = (x: number, y: number, color: string, size: number) => {
+      const i = Math.floor(y / map.tile) * map.cols + Math.floor(x / map.tile);
+      if (!run.seen[i]) return;
+      g.fillStyle = color;
+      g.fillRect((x / map.tile) * s - size / 2, (y / map.tile) * s - size / 2, size, size);
+    };
+    const w = run.world;
+    for (let e = 0; e < w.high; e++) if (w.alive[e] && w.faction[e] === ENEMY) dot(w.x[e]!, w.y[e]!, colors.mapEnemy, w.def[e] === w.content.byId.get(run.dungeon.boss)!.index ? 10 : 3);
+    for (const th of run.things) if (!th.used) dot(th.x, th.y, spriteFor(th.kind).color, th.kind === 'exit' ? 12 : th.kind === 'cache' ? 5 : 8);
+    dot(w.heroX, w.heroY, '#fff', 7);
+  }
+}

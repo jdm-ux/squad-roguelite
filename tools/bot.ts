@@ -1,0 +1,102 @@
+import { ENEMY, TICK_RATE } from '../src/core/constants';
+import { FlowField } from '../src/core/flow';
+import { Rng } from '../src/core/rng';
+import { rules, type Run, type Thing } from '../src/core/run';
+
+/** A plain, careful player: clears rooms, buys pairs, steps away from trouble. Used for balance and tests. */
+export class Bot {
+  moveX = 0;
+  moveY = 0;
+  private path: FlowField | null = null;
+  private floor = -1;
+  private visited = new Set<number>();
+  private goal: { x: number; y: number } | null = null;
+  private readonly rng: Rng;
+
+  constructor(private readonly run: Run, private readonly opts: { /** Only buys these. */ only?: string[]; /** Leaves once danger reaches this. */ patience?: number } = {}) {
+    this.rng = new Rng(`${run.seed}/bot`);
+  }
+
+  step(): void {
+    const { run } = this;
+    if (run.state === 'choosing') run.chooseLoot(this.rng.int(run.choices.length));
+    if (run.world.tick % 15 === 0) this.shop();
+    if (run.world.tick % 5 === 0) this.think();
+    run.step(this.moveX, this.moveY);
+  }
+
+  private shop(): void {
+    const { run } = this;
+    const count = (unit: string) => run.squad.filter((m) => m.unit === unit && m.tier === 1).length;
+    for (;;) {
+      const wants = run.offers
+        .map((o, i) => ({ i, o, n: count(o.unit) }))
+        .filter(({ i, o }) => run.canBuy(i) && (!this.opts.only || this.opts.only.includes(o.unit)))
+        // near the cap, only buy what is heading for a merge
+        .filter(({ n }) => run.squad.length < rules.squadCap - 3 || n > 0)
+        .sort((a, b) => b.n - a.n);
+      if (!wants.length) break;
+      run.buy(wants[0]!.i);
+    }
+    if (run.gold >= run.rerollCost + 7) run.reroll();
+  }
+
+  private think(): void {
+    const { run } = this;
+    const w = run.world;
+    if (this.floor !== run.floorIndex) {
+      this.floor = run.floorIndex;
+      this.visited = new Set([run.plan.start.index]);
+      this.path = new FlowField(run.plan.map);
+      this.goal = null;
+    }
+    this.moveX = this.moveY = 0;
+    for (const h of w.hazards) {
+      const dx = w.heroX - h.x, dy = w.heroY - h.y;
+      if (h.warn && dx * dx + dy * dy < (h.radius + 25) ** 2) return this.head(dx || 1, dy);
+    }
+    let near = Infinity, nx = 0, ny = 0;
+    for (let e = 0; e < w.high; e++) {
+      if (!w.alive[e] || w.faction[e] !== ENEMY || !w.awake[e] || !w.seesHero[e]) continue;
+      const dx = w.heroX - w.x[e]!, dy = w.heroY - w.y[e]!;
+      const d = Math.hypot(dx, dy) - w.radius[e]!;
+      if (d < near) { near = d; nx = dx; ny = dy; }
+    }
+    if (near < 95) return this.head(nx, ny);
+    if (near < 330) return;
+    // let most of the squad recover before opening the next room
+    if (run.squad.filter((m) => run.onField(m)).length < run.squad.length * 0.7) return;
+
+    const rooms = run.plan.rooms;
+    for (const r of rooms) if (Math.hypot(r.x - w.heroX, r.y - w.heroY) < 60) this.visited.add(r.index);
+    const impatient = run.danger > (this.opts.patience ?? 99);
+    const exit = run.plan.exit;
+    let options: { x: number; y: number }[] = [];
+    if (!impatient) {
+      options = [
+        ...rooms.filter((r) => r !== exit && !this.visited.has(r.index)),
+        ...run.things.filter((t: Thing) => !t.used && t.kind !== 'exit'),
+      ];
+    }
+    if (!options.length) {
+      if (run.leave()) return;
+      options = [exit];
+    }
+    if (!this.goal || !options.includes(this.goal)) this.goal = options.reduce((a, b) => (w.flow.distanceAt(a.x, a.y) <= w.flow.distanceAt(b.x, b.y) ? a : b));
+    this.path!.aimAt(this.goal.x, this.goal.y);
+    this.path!.direction(w.heroX, w.heroY);
+    if (this.path!.dx || this.path!.dy) this.head(this.path!.dx, this.path!.dy);
+    else this.head(this.goal.x - w.heroX, this.goal.y - w.heroY);
+  }
+
+  private head(dx: number, dy: number): void {
+    const d = Math.hypot(dx, dy) || 1;
+    this.moveX = dx / d;
+    this.moveY = dy / d;
+  }
+}
+
+export function playRun(run: Run, opts: ConstructorParameters<typeof Bot>[1] = {}, maxMinutes = 25): void {
+  const bot = new Bot(run, opts);
+  while ((run.state === 'playing' || run.state === 'choosing') && run.stats.ticks < maxMinutes * 60 * TICK_RATE) bot.step();
+}
