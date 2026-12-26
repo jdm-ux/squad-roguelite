@@ -25,6 +25,9 @@ const BAR_H = 3;
 const BIG = 16;
 /** Side of a painted piece of floor, in world pixels. */
 const CHUNK = 1024;
+const HERO_DEPTH = 1e6;
+/** Rings lie on the ground when figures stand upright. */
+const FLAT = 0.6;
 
 /** Draws a World. Reads it, never changes it. All images are pooled. */
 export class WorldView {
@@ -90,7 +93,7 @@ export class WorldView {
         const at = (tier: number, step: string) => (artOf(`${d.id}${tier}${step}`) ? `${d.id}${tier}${step}` : `${d.id}1${step}`);
         const k = artOf(`${d.id}1a`)?.k ?? 1;
         return {
-          frame: '', tint: hex(s.color), flash: hex(enemy ? colors.hit : colors.danger), bar: !d.boss && (d.radius >= BIG || !enemy), dark: enemy,
+          frame: '', tint: hex(s.color), flash: d.boss ? blend(0, hex(colors.hit), 0.3) : hex(enemy ? colors.hit : colors.danger), bar: !d.boss && (d.radius >= BIG || !enemy), dark: enemy,
           scale: ((s.height ?? d.radius * 5.2) / 100) / k, turns: false, steps: [1, 2, 3].map((t) => [at(t, 'a'), at(t, 'b')]),
         };
       }
@@ -180,7 +183,7 @@ export class WorldView {
     for (let e = this.units.length; e < w.high; e++) {
       this.units[e] = this.make(this.unitLayer);
       this.side[e] = 1;
-      this.shields[e] = this.make(this.barLayer).setFrame('ring').setTint(hex(colors.shield)).setAlpha(0.8);
+      this.shields[e] = this.make(this.thingLayer).setFrame('ring').setTint(hex(colors.shield)).setAlpha(0.8);
       this.pips[e] = this.make(this.barLayer).setTint(hex(colors.gold)).setScale(0.3);
       this.barBack[e] = this.make(this.barLayer).setTint(hex(colors.barBack));
       this.barFill[e] = this.make(this.barLayer).setOrigin(0, 0.5);
@@ -223,7 +226,10 @@ export class WorldView {
       img.visible = true;
       img.alpha = w.awake[e] ? 1 : 0.5;
       guard.visible = w.shield[e]! > 0 && w.tick < w.shieldUntil[e]!;
-      if (guard.visible) guard.setPosition(x, y).setScale((w.radius[e]! + 4) / SHAPE_RADIUS);
+      if (guard.visible) {
+        const s = (w.radius[e]! + (this.art ? 7 : 4)) / SHAPE_RADIUS;
+        guard.setPosition(x, this.art ? y + w.radius[e]! * 0.45 : y).setScale(s, this.art ? s * FLAT : s);
+      }
       pip.visible = w.tier[e]! > 1 && !this.art;
       if (pip.visible) pip.setPosition(x, y + w.radius[e]! + 5);
 
@@ -254,7 +260,9 @@ export class WorldView {
       }
     }
     const hero = this.heroPosition(alpha);
-    this.heroRing.setPosition(hero.x, hero.y + (this.art ? 5 : 0)).setVisible(w.hero >= 0).setScale((w.heroDef.radius + 9) / SHAPE_RADIUS);
+    this.heroRing.setPosition(hero.x, hero.y + (this.art ? 5 : 0)).setVisible(w.hero >= 0);
+    const s = (w.heroDef.radius + (this.art ? 14 : 9)) / SHAPE_RADIUS;
+    this.heroRing.setScale(s, this.art ? s * FLAT : s);
   }
 
   private drawShots(alpha: number): void {
@@ -442,7 +450,8 @@ export class WorldView {
     img.flipX = this.side[e]! < 0;
     if (img.flipX) img.originX = 1 - img.frame.pivotX;
     else img.originX = img.frame.pivotX;
-    img.setPosition(x, y + w.radius[e]! * 0.55 - hop).setDepth(y);
+    img.setPosition(x, y + w.radius[e]! * 0.55 - hop);
+    img.setDepth(e === w.hero ? HERO_DEPTH : y); // whom you steer is never hidden in the crowd
   }
 
   private make(layer: Phaser.GameObjects.Layer): Img {

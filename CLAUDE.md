@@ -1,11 +1,12 @@
 # Squad roguelite
 
 Single-player browser game: steer a fragile hero while an army of minions fights on its own.
-Depth comes from builds, not reflexes. Neutral placeholder art and names; the owner adds a theme
-and signature mechanic later. Never copy names, art, characters or text from existing games.
+Depth comes from builds, not reflexes. One game, five worlds: each has its own art, names, enemies' looks and signature mechanic
+on a shared engine. Never copy names, art, characters or text from existing games.
 
-**Current phase: 3 (build depth) built, waiting for the owner's feedback. Do not start phase 4 without it.**
-(Phase 1 approved: speed test passed on the owner's laptop, steering feels good. Phase 2 approved: "it's fun". The owner wants to pick a theme soon; the final game will not be polygons.)
+**Current step: world 1, The Long Dance, built and waiting for the owner's feedback. Do not start the next world without it.**
+World order (agreed): 1 The Long Dance, 2 Cold Salvage, 3 Dead Fare (its cab becomes the hub), 4 Fever, 5 The Broken Window. Phase 4 (saves, unlocks, challenges, more content) is still open.
+(Phases 1 to 3 built. Owner: steering feels good, speed test passed, "it's fun", likes detailed dark art, dislikes flat and cute.)
 Phases, layout: `docs/PLAN.md`. Decisions: `docs/DECISIONS.md` (add new ones there).
 
 ## Commands
@@ -14,6 +15,8 @@ Phases, layout: `docs/PLAN.md`. Decisions: `docs/DECISIONS.md` (add new ones the
 - `npm run bench`: logic speed at 100 vs 300 (fails above 4 ms average)
 - `npm run sim [n]`: matchup table, flags strong and weak units
 - `npm run sim:runs [n] [-- --builds | --loot | --synergies | --perks]`: a bot plays whole runs; win rate, length, where runs end
+- `npm run sim:runs [n] -- --tunes`: The Long Dance; changing tunes must beat any single tune (`--world=dance` works with the other tables)
+- `python3 tools/art/dance.py`: redraws all art of The Long Dance (needs numpy, scipy, Pillow, Playwright)
 - `npm run watch:bot [seconds]`: the bot plays in a real browser, screenshots of true fights in `artifacts/`
 - `npm run check:browser`: after a build, plays the game in headless Chromium, screenshots in `artifacts/`
 
@@ -33,6 +36,10 @@ Phases, layout: `docs/PLAN.md`. Decisions: `docs/DECISIONS.md` (add new ones the
 - Entity references are slot + generation (`target` / `targetGen`): always go through `liveTarget()`.
 - Content is JSON in `src/content/`, checked by `validateContent`. New ordinary content must need no code.
 - Every name, visible text, color and sprite lives in `src/theme/`. Use `t('key')`, `nameOf(id)`, `spriteFor(id)`.
+- **Worlds** exist twice, under one id: rules in `src/content/worlds.json` (dungeon, enemy strength, tunes; types in `core/tunes.ts`) and looks in `src/theme/worlds/<id>/` (theme, strings, css, fonts, art). `useWorld(id)` switches; whatever a world leaves out falls back to the plain theme. `colors` keeps its identity, so never copy its values at import time.
+- `plain` (shapes) is kept for tests, balance and comparison. New balance work on units happens there first.
+- A world with `art` has one sheet: `<unit><tier><a|b>` (two dance steps), `icon_<id>`, things and effects by name. `tests/worlds.test.ts` checks that nothing is missing. Figures stand on their feet, sort by y, and the hero is always on top.
+- Tunes are standing orders in `Run.play()`: they add effects to `mods` and set `World.leashScale`, `spacingScale`, `paceScale`. The beat is only drawn (`WorldView.keepTime`), logic never reads it.
 - Devices are read only in `src/input/input.ts`. Menus are HTML in `src/ui/`, sized in rem.
 - Asset paths stay relative (`base: './'`).
 
@@ -41,4 +48,4 @@ Phases, layout: `docs/PLAN.md`. Decisions: `docs/DECISIONS.md` (add new ones the
 - Commit after each working step. Before calling a phase done: tests, sim, bench, browser check, and look at the screenshots.
 
 ## Still to come from the brief
-Tests for save/load arrive with saves (phase 4). Loot slots are 9 and one dungeon gives about 6 items; decide on replacing items when runs get longer. Sprites are shapes only; a real theme needs image support in `render/` and `theme/`.
+Tests for save/load arrive with saves (phase 4). Loot slots are 9 and one dungeon gives about 6 items; decide on replacing items when runs get longer.

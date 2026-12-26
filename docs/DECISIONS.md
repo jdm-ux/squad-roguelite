@@ -42,3 +42,14 @@
 - The squad holds 16 (was 14), the shop shows 5 units (was 4), and units you already own turn up 3.5 times as often, so plans come together.
 - Fire on fire refreshes instead of piling up, both on enemies and on the ground.
 - Bosses ignore stuns and are slowed by half as much.
+
+## The Long Dance
+- Three tunes, one key each (Q march, E reel, F lament), 1.2 seconds apart. **March:** close and safe, the hero too, but weaker blows. **Reel:** faster and farther, everyone takes more damage. **Lament:** the fallen return seven times as fast, weaker blows. A bot that changes tunes wins far more than one that plays a single tune.
+- Leaving a floor moved from E to Space or Enter, in every world.
+- Enemies are 15% stronger here than in the plain world, to pay for the tunes.
+- Bone means yours, black means the living, red means danger or music.
+- Merged dancers wear their parts: extra arms and a small skull at tier 2, two skulls, more arms and a crown at tier 3. So no tier dots on the field.
+- The squad dances on the beat all the time and the tune sets the tempo; enemies only step when they walk. Each beat sends a ring over the ground.
+- The ground is carved much fainter than in the concept picture, so the crowd stands out.
+- Synergy names (Warden, Swift and so on) stay the same in every world, so knowledge carries over.
+- No sound yet: music is part of the polish phase, although this world will want it most.

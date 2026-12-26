@@ -38,3 +38,5 @@
 [data-world='dance'] .screen.title .tag { font-size: 1.25rem; width: 23rem; }
 [data-world='dance'] .screen.title ul { width: 23rem; font-size: 1.0625rem; line-height: 1.35; padding: 0 0 0 1.1rem; }
 [data-world='dance'] .screen.title li { margin-bottom: 0.45rem; }
+[data-world='dance'] .screen:not(.title) { background: rgb(13 10 9 / 0.88); }
+[data-world='dance'] .screen.end { background: rgb(13 10 9 / 0.96); }

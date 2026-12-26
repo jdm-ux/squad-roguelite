@@ -19,7 +19,7 @@ src/
     targeting / movement / combat   the systems the step runs
     sandbox            phase 1 test room: waves and stress scenario
   content/   JSON: units, enemies, heroes, loot, perks, synergies, shrines, dungeons, rules, sandbox (later challenges)
-  theme/     theme.json (colors, sprites), strings.json (all names and text)
+  theme/     plain theme and text; worlds/<id>/ holds each world's own
   input/     the only module that reads devices; exposes intentions (move, pause, zoom)
   render/    Phaser views that read the World and draw it
   ui/        HTML overlay (menus, debug panel), scaled with one CSS variable
@@ -37,6 +37,18 @@ Flow each frame: `input -> World.step() at 30 Hz -> renderer interpolates -> scr
 3. **Build depth**: tags, synergies, rerolls, shrines, perks, top-tier abilities.
 4. **Full content**: content list, unlocks, challenges, versioned saves with export/import.
 5. **Polish**: sound, effects, settings, tutorial, balance, itch.io zip.
+
+## Worlds
+
+One game, five worlds on the shared engine: the same ten unit jobs, new art, names, hero, enemies, boss and one signature mechanic each.
+
+1. **The Long Dance** (built): woodcut churchyard, the fiddler, three tunes.
+2. Cold Salvage
+3. Dead Fare, whose cab becomes the hub linking the worlds
+4. Fever
+5. The Broken Window
+
+Each world is playable and approved before the next one starts.
 
 ## Design decisions
 

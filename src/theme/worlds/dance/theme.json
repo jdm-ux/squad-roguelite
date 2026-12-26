@@ -11,7 +11,7 @@
     "warden": "#e9dcc0", "fighter": "#f0705c", "marksman": "#d9b36c", "mystic": "#a9c4bd", "steady": "#c9b38a", "swift": "#bcd0a0", "ember": "#ff8a5c", "spirit": "#b9b3d6"
   },
   "sprites": {
-    "captain": {"color": "#c4301f", "height": 60},
+    "captain": {"color": "#c4301f", "height": 70},
     "guard": {"color": "#e9dcc0"}, "ward": {"color": "#e9dcc0"}, "blade": {"color": "#e9dcc0"}, "breaker": {"color": "#e9dcc0"}, "torch": {"color": "#e9dcc0"},
     "bow": {"color": "#e9dcc0"}, "lobber": {"color": "#e9dcc0"}, "chill": {"color": "#e9dcc0"}, "mender": {"color": "#e9dcc0"}, "caller": {"color": "#e9dcc0"},
     "wisp": {"color": "#e9dcc0", "height": 46}, "hulk": {"color": "#e9dcc0", "height": 88},
