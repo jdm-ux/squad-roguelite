@@ -26,10 +26,10 @@ async function watch(floor) {
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto('http://localhost:4180/');
-  await page.getByRole('button', { name: 'Start run' }).click();
+  await page.getByRole('button', { name: 'Strike up' }).click();
   await page.locator('.perk').nth(1).click();
   await page.locator('.perk').nth(5).click();
-  await page.getByRole('button', { name: 'Enter the dungeon' }).click();
+  await page.getByRole('button', { name: 'Enter the churchyard' }).click();
   await page.waitForFunction(() => globalThis.squadGame.scene.getScene('run').run);
   await page.evaluate(async (target) => {
     const { Bot } = await import('/tools/bot.ts');
@@ -45,7 +45,7 @@ async function watch(floor) {
     }
     const router = scene.router;
     router.poll = () => {
-      if (run.state === 'playing') { bot.shop(); bot.think(); }
+      if (run.state === 'playing') { bot.shop(); bot.music(); bot.think(); }
       router.moveX = bot.moveX;
       router.moveY = bot.moveY;
     };

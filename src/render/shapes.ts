@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
-import { spriteFor, type ShapeName } from '../theme';
+import { artOf, spriteFor, world, type ShapeName } from '../theme';
+import { artSheet } from './art';
 
 export const ATLAS = 'shapes';
 export const CELL = 64;
@@ -122,9 +123,19 @@ function drawFrame(g: CanvasRenderingContext2D, name: Frame): void {
 
 const icons = new Map<string, string>();
 
-/** The same placeholder art as an image address, for menus. */
+/** The same art as on the field, as an image address for menus. */
 export function iconUrl(id: string): string {
-  let url = icons.get(id);
+  const key = `${world().id}/${id}`;
+  let url = icons.get(key);
+  const art = artOf(`icon_${id}`);
+  if (!url && art) {
+    const { x, y, w, h } = art.frame;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    c.getContext('2d')!.drawImage(artSheet(), x, y, w, h, 0, 0, w, h);
+    icons.set(key, (url = c.toDataURL()));
+  }
   if (!url) {
     const { shape, color } = spriteFor(id);
     const blank = () => {
@@ -147,7 +158,7 @@ export function iconUrl(id: string): string {
     g.globalCompositeOperation = 'destination-in'; // cut back to the shape
     g.drawImage(mask, 0, 0);
     url = out.toDataURL();
-    icons.set(id, url);
+    icons.set(key, url);
   }
   return url;
 }

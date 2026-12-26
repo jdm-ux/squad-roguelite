@@ -6,11 +6,13 @@ import { Run } from '../core/run';
 import type { World } from '../core/world';
 import { InputRouter, type Command } from '../input/input';
 import { buildShapeAtlas } from '../render/shapes';
+import { loadArt } from '../render/art';
 import { WorldView } from '../render/worldView';
+import { colors, useWorld, world } from '../theme';
+import { dressUi } from '../ui/dom';
 import { RunHud } from '../ui/runHud';
 import { Screens } from '../ui/screens';
 
-const VIEW_HEIGHT = 720;
 const MAX_STEPS_PER_FRAME = 6;
 
 /** Title screen, a run, and its ending. */
@@ -48,7 +50,14 @@ export class RunScene extends Phaser.Scene {
     const onHidden = () => this.setPaused(true);
     this.game.events.on(Phaser.Core.Events.HIDDEN, onHidden);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off(Phaser.Core.Events.HIDDEN, onHidden));
-    this.showTitle();
+    loadArt(this, () => this.showTitle());
+  }
+
+  private changeWorld(id: string): void {
+    useWorld(id);
+    dressUi();
+    this.cameras.main.setBackgroundColor(colors.background);
+    loadArt(this, () => this.showTitle());
   }
 
   private showTitle(): void {
@@ -59,7 +68,7 @@ export class RunScene extends Phaser.Scene {
     this.screens.title((seed) => this.choosePerks(seed), () => {
       this.screens.close();
       this.scene.start('battle');
-    });
+    }, (id) => this.changeWorld(id));
   }
 
   private choosePerks(seed: string): void {
@@ -75,7 +84,7 @@ export class RunScene extends Phaser.Scene {
   begin(seed: string): void {
     this.screens.close();
     this.hudRoot.replaceChildren();
-    this.run = new Run(this.content, seed, undefined, undefined, this.perks);
+    this.run = new Run(this.content, seed, world().id, undefined, this.perks);
     this.accumulator = 0;
     this.paused = false;
     this.router.takeCommands();
@@ -85,6 +94,7 @@ export class RunScene extends Phaser.Scene {
       reroll: () => this.command('reroll'),
       sell: (uid) => this.run?.sell(uid),
       leave: () => this.command('leave'),
+      tune: (i) => this.command(`tune${i + 1}` as Command),
       resume: () => this.setPaused(false),
       quit: () => this.showTitle(),
     });
@@ -102,7 +112,8 @@ export class RunScene extends Phaser.Scene {
     if (c === 'reroll') run.reroll();
     else if (c === 'leave') {
       if (!this.paused) run.leave();
-    } else run.buy(Number(c.slice(3)) - 1);
+    } else if (c.startsWith('tune')) run.play(Number(c.slice(4)) - 1);
+    else run.buy(Number(c.slice(3)) - 1);
     this.hudAt = 0;
   }
 
@@ -137,6 +148,7 @@ export class RunScene extends Phaser.Scene {
     this.view.consumeEvents();
     run.world.clearEvents();
 
+    this.view.setTune(run.tunes[run.tune]?.id ?? '');
     this.view.draw(this.accumulator / DT, dt);
     this.moveCamera(real);
     if (now >= this.hudAt) {
@@ -173,7 +185,7 @@ export class RunScene extends Phaser.Scene {
     const w = this.run!.world;
     if (w === this.shownWorld) return;
     this.shownWorld = w;
-    this.view.setWorld(w, this.run!.things);
+    this.view.setWorld(w, this.run!.things, this.run!.plan.rooms);
     this.camX = w.heroX;
     this.camY = w.heroY;
     this.mapAt = 0;
@@ -186,7 +198,7 @@ export class RunScene extends Phaser.Scene {
     const k = 1 - Math.exp(-real * 9);
     this.camX += (hero.x - this.camX) * k;
     this.camY += (hero.y - this.camY) * k;
-    const zoom = (height / VIEW_HEIGHT) * this.zoom;
+    const zoom = (height / (world().view ?? 720)) * this.zoom;
     cam.setZoom(zoom);
     // the shop covers the bottom edge, so the hero sits a little above centre
     cam.centerOn(this.camX, this.camY + (height * 0.085) / zoom);

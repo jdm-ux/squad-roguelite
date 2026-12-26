@@ -9,6 +9,7 @@ import { buildMods, type EffectJson, type LootJson } from './loot';
 import { completesMerge, mergeSquad, type Recruit } from './merge';
 import { Rng } from './rng';
 import { countSynergies, synergyEffects, type SynergyState } from './synergy';
+import { worldList, type TuneJson, type WorldJson } from './tunes';
 import { World } from './world';
 
 export { baseRules as rules };
@@ -57,6 +58,7 @@ const SEE_TILES = 9;
 
 /** One playthrough of a dungeon. Owns the current floor's World and everything that outlives it. */
 export class Run {
+  readonly setting: WorldJson;
   readonly dungeon: DungeonJson;
   state: RunState = 'playing';
   floorIndex = -1;
@@ -84,6 +86,11 @@ export class Run {
   offers: Offer[] = [];
   rerolls = 0;
 
+  /** Index of the tune being played; -1 in worlds without tunes. */
+  tune = -1;
+  /** Run tick from which the next change of tune is allowed. */
+  tuneReadyAt = 0;
+
   notices: Notice[] = [];
   boss = -1;
   bossGen = 0;
@@ -101,9 +108,13 @@ export class Run {
   private nextWave = 0;
   private endAt = 0;
 
-  constructor(readonly content: Content, readonly seed: string, dungeonId = dungeonList[0]!.id, readonly heroId = content.heroes[0]!.id, perkIds: readonly string[] = []) {
-    const dungeon = dungeonList.find((d) => d.id === dungeonId);
-    if (!dungeon) throw new Error(`Unknown dungeon "${dungeonId}"`);
+  constructor(readonly content: Content, readonly seed: string, worldId = worldList[0]!.id, readonly heroId = content.heroes[0]!.id, perkIds: readonly string[] = []) {
+    const setting = worldList.find((w) => w.id === worldId);
+    if (!setting) throw new Error(`Unknown world "${worldId}"`);
+    this.setting = setting;
+    if (setting.tunes) this.tune = 0;
+    const dungeon = dungeonList.find((d) => d.id === setting.dungeon);
+    if (!dungeon) throw new Error(`Unknown dungeon "${setting.dungeon}"`);
     this.dungeon = dungeon;
     this.perks = perkIds.slice(0, baseRules.perkPicks).map((id) => {
       const p = perkList.find((x) => x.id === id);
@@ -165,6 +176,19 @@ export class Run {
     if (w.tick >= this.nextWave && !this.bossAwake && !this.endAt) this.sendWave();
   }
 
+  // ---------------------------------------------------------------- tunes
+
+  get tunes(): readonly TuneJson[] { return this.setting.tunes?.list ?? []; }
+
+  /** Play another tune. Changes have a short pause between them, so each one is a decision. */
+  play(i: number): boolean {
+    if (!this.tunes[i] || i === this.tune || this.state !== 'playing' || this.stats.ticks < this.tuneReadyAt) return false;
+    this.tune = i;
+    this.tuneReadyAt = this.stats.ticks + this.setting.tunes!.switchSeconds * TICK_RATE;
+    this.refresh();
+    return true;
+  }
+
   // ---------------------------------------------------------------- shop
 
   canBuy(i: number): boolean {
@@ -220,7 +244,11 @@ export class Run {
     const before = new Map(this.synergies.map((s) => [s.id, s.level]));
     this.synergies = countSynergies(this.content, this.squad, baseRules.copiesToMerge, this.boosts, this.rules.synergyAll, top);
     if (announce) for (const s of this.synergies) if (s.level > (before.get(s.id) ?? 0)) this.notices.push({ kind: 'synergy', id: s.id, level: s.level });
-    this.world.mods = buildMods([...this.perks.flatMap((p) => p.effects ?? []), ...lootEffects, ...synergyEffects(this.content, this.synergies)], this.content.defs);
+    const tune = this.tunes[this.tune];
+    this.world.leashScale = tune?.leash ?? 1;
+    this.world.spacingScale = tune?.spacing ?? 1;
+    this.world.paceScale = tune?.speed ?? 1;
+    this.world.mods = buildMods([...this.perks.flatMap((p) => p.effects ?? []), ...lootEffects, ...(tune?.effects ?? []), ...synergyEffects(this.content, this.synergies)], this.content.defs);
   }
 
   // ---------------------------------------------------------------- shrines
@@ -401,6 +429,7 @@ export class Run {
   private placeEnemy(def: UnitDef, x: number, y: number, pack: number, power: number, goldShare: number): number {
     const e = this.world.spawn(def, ENEMY, x, y);
     if (e < 0) return e;
+    power *= this.setting.enemyPower;
     this.world.scale(e, 1, power, power);
     this.world.gold[e]! *= goldShare;
     if (pack >= 0) this.world.sleep(e, pack);
@@ -509,7 +538,8 @@ export class Run {
       if (this.onField(m)) continue;
       waiting++;
       if (!m.backAt) m.backAt = this.world.tick + this.rules.recoverSeconds * TICK_RATE;
-      else if (this.world.tick >= m.backAt) this.deploy(m, 40);
+      else m.backAt -= (this.tunes[this.tune]?.recover ?? 1) - 1;
+      if (this.world.tick >= m.backAt) this.deploy(m, 40);
     }
     this.world.fallen = waiting;
   }

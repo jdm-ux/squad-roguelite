@@ -31,16 +31,16 @@ async function open(options, start = 'Crowd test') {
   page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
   await page.goto('http://localhost:4179/');
   await page.getByRole('button', { name: start, exact: true }).waitFor();
-  if (start === 'Start run') {
+  if (start === 'Strike up') {
     await page.screenshot({ path: 'artifacts/title.png' });
     await page.getByLabel('Seed (optional)').fill('wasd-demo');
   }
   await page.getByRole('button', { name: start, exact: true }).click();
-  if (start === 'Start run') {
+  if (start === 'Strike up') {
     await page.locator('.perk').nth(3).click();
     await page.locator('.perk').nth(8).click();
     await page.screenshot({ path: 'artifacts/perks.png' });
-    await page.getByRole('button', { name: 'Enter the dungeon' }).click();
+    await page.getByRole('button', { name: 'Enter the churchyard' }).click();
   }
   await page.waitForFunction(() => globalThis.squadGame.scene.getScene('battle').sandbox || globalThis.squadGame.scene.getScene('run').run);
   await page.waitForTimeout(500);
@@ -65,8 +65,8 @@ async function play() {
   await page.waitForTimeout(700);
   await page.keyboard.up('ArrowUp');
   check('Up arrow moves the hero up', (await state()).y < b.y - 40);
-  await click('Bow +10');
-  await click('Brute +5');
+  await click('Archer +10');
+  await click('Undertaker +5');
   const c = await state();
   check('panel spawns units', c.allies >= b.allies + 8 && c.enemies >= 5, `${c.allies} allies, ${c.enemies} enemies`);
   await page.waitForTimeout(8000);
@@ -92,7 +92,7 @@ async function play() {
 }
 
 async function run() {
-  const { page, click } = await open({ viewport: { width: 1366, height: 768 } }, 'Start run');
+  const { page, click } = await open({ viewport: { width: 1366, height: 768 } }, 'Strike up');
   const get = (fn) => page.evaluate(`(() => { const run = squadGame.scene.getScene('run').run; const w = run.world; return (${fn})(run, w); })()`);
   const wait = (ms) => page.waitForTimeout(ms);
   const goTo = (kind) => get(`(run, w) => { const t = run.things.find((x) => x.kind === '${kind}' && !x.used); w.x[w.hero] = w.px[w.hero] = t.x; w.y[w.hero] = w.py[w.hero] = t.y; }`);
@@ -102,6 +102,19 @@ async function run() {
   const x1 = await get('(run, w) => [w.heroX, w.heroY]');
   check('hero moves', Math.hypot(x1[0] - x0[0], x1[1] - x0[1]) > 40);
   await page.screenshot({ path: 'artifacts/run-start.png' });
+
+  check('starts in The Long Dance, on the march', (await get('(run) => run.setting.id + run.tune')) === 'dance0');
+  await page.keyboard.press('e');
+  await wait(250);
+  check('E plays the reel', (await get('(run) => run.tune')) === 1);
+  await page.keyboard.press('q');
+  await wait(100);
+  check('tunes cannot be changed twice at once', (await get('(run) => run.tune')) === 1);
+  await wait(1600);
+  await page.locator('.tune').nth(2).click();
+  await wait(250);
+  check('the lament button works', (await get('(run) => run.tune')) === 2);
+  await page.screenshot({ path: 'artifacts/tunes.png' });
 
   await get('(run) => { run.gold = 60; }');
   const before = await get('(run) => run.squad.length');
@@ -151,9 +164,9 @@ async function run() {
     await goTo('exit');
     await page.locator('.leave').waitFor({ state: 'visible' });
     if (floor === 1) await page.screenshot({ path: 'artifacts/exit.png' });
-    await page.keyboard.press('e');
+    await page.keyboard.press('Space');
     await wait(400);
-    check(`E leaves floor ${floor}`, (await get('(run) => run.floorIndex')) === floor);
+    check(`Space leaves floor ${floor}`, (await get('(run) => run.floorIndex')) === floor);
   }
   await get("(run, w) => { w.heroSafe = true; for (const u of ['guard', 'guard', 'guard', 'bow', 'bow', 'bow']) run.addMember(u); const r = run.plan.exit; w.x[w.hero] = r.x - 170; w.y[w.hero] = r.y; }");
   await page.locator('.boss').waitFor({ state: 'visible' });
@@ -169,7 +182,13 @@ async function run() {
   await page.locator('.end.lost').waitFor();
   await page.screenshot({ path: 'artifacts/lost.png' });
   await click('Title screen');
-  check('back to the title', await page.getByRole('button', { name: 'Start run' }).isVisible());
+  check('back to the title', await page.getByRole('button', { name: 'Strike up' }).isVisible());
+  await click('Plain shapes');
+  await click('Start run');
+  await click('Enter the dungeon');
+  await wait(800);
+  check('the plain world still plays, without tunes', (await get('(run) => run.setting.id + run.tunes.length')) === 'plain0' && (await page.locator('.tune').count()) === 0);
+  await page.screenshot({ path: 'artifacts/plain.png' });
 }
 
 async function stress() {
@@ -195,7 +214,8 @@ async function resize() {
   await page.close();
 }
 
-await Promise.all([run(), play(), stress(), resize()]);
+await Promise.all([run(), play(), resize()]);
+await stress(); // alone, so the timing means something
 
 await browser.close();
 await new Promise((r) => server.httpServer.close(r));

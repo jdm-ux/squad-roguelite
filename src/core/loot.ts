@@ -41,6 +41,8 @@ export interface LootJson { id: string; effects: EffectJson[] }
 export interface SynergyJson { id: string; levels: { at: number; effects: EffectJson[] }[] }
 
 const PER_UNIT: readonly string[] = ['extraShots', 'pierce', 'lifesteal', 'thorns', 'haste', 'power', 'armor', 'dodge', 'burn', 'shieldPulse'] satisfies UnitEffectKind[];
+/** These may also be negative, as a drawback. */
+const SIGNED: readonly string[] = ['armor', 'haste', 'power'];
 const FIELDS: Record<string, string[]> = {
   deathBlast: ['value', 'radius'], corpseBlast: ['value', 'radius'], extraSummons: ['value'], summonLife: ['value'], healStrike: ['value'],
   heroMark: ['value', 'seconds'], smallSquad: ['max', 'value'], burnSpread: ['value'], rise: ['value', 'power'], boostTop: ['value'],
@@ -60,7 +62,7 @@ export function validateEffects(where: string, effects: EffectJson[] | undefined
     }
     for (const f of fields) {
       const v = (e as unknown as Record<string, unknown>)[f];
-      if (typeof v !== 'number' || (!(v > 0) && e.kind !== 'armor')) errors.push(`${where}: "${f}" must be a positive number`);
+      if (typeof v !== 'number' || (!(v > 0) && !SIGNED.includes(e.kind))) errors.push(`${where}: "${f}" must be a ${SIGNED.includes(e.kind) ? '' : 'positive '}number`);
     }
     if (perUnit) {
       const { who } = e as { who: string };
@@ -128,6 +130,8 @@ export function buildMods(effects: readonly EffectJson[], defs: readonly UnitDef
   for (const u of m.of) {
     u.armor = Math.min(0.75, u.armor);
     u.dodge = Math.min(0.6, u.dodge);
+    u.haste = Math.max(0.2, u.haste);
+    u.power = Math.max(0.1, u.power);
   }
   return m;
 }

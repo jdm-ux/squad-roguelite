@@ -13,7 +13,7 @@ export class Bot {
   private goal: { x: number; y: number } | null = null;
   private readonly rng: Rng;
 
-  constructor(private readonly run: Run, private readonly opts: { /** Only buys these. */ only?: string[]; /** Leaves once danger reaches this. */ patience?: number; /** Prefers units of these synergies. */ focus?: string[] } = {}) {
+  constructor(private readonly run: Run, private readonly opts: { /** Only buys these. */ only?: string[]; /** Leaves once danger reaches this. */ patience?: number; /** Prefers units of these synergies. */ focus?: string[]; /** Plays only this tune. */ tune?: string } = {}) {
     this.rng = new Rng(`${run.seed}/bot`);
   }
 
@@ -24,9 +24,35 @@ export class Bot {
       run.deal(open.length ? this.rng.pick(open) : -1);
     }
     if (run.state === 'choosing') run.chooseLoot(this.rng.int(run.choices.length));
-    if (run.world.tick % 15 === 0) this.shop();
+    if (run.world.tick % 15 === 0) {
+      this.shop();
+      this.music();
+    }
     if (run.world.tick % 5 === 0) this.think();
     run.step(this.moveX, this.moveY);
+  }
+
+  private music(): void {
+    const { run } = this;
+    if (!run.tunes.length) return;
+    const play = (id: string) => run.play(run.tunes.findIndex((x) => x.id === id));
+    if (this.opts.tune) return void play(this.opts.tune);
+    const w = run.world;
+    let foes = 0, hp = 0, max = 0;
+    for (let e = 0; e < w.high; e++) {
+      if (!w.alive[e]) continue;
+      if (w.faction[e] === ENEMY) {
+        if (w.awake[e] && Math.hypot(w.x[e]! - w.heroX, w.y[e]! - w.heroY) < 330) foes += w.radius[e]! / 10;
+      } else if (e !== w.hero && !w.expiresAt[e]) {
+        hp += w.hp[e]!;
+        max += w.maxHp[e]!;
+      }
+    }
+    const down = run.squad.filter((m) => !run.onField(m)).length / run.squad.length;
+    if (down > (foes > 0 ? 0.45 : 0)) play('lament');
+    else if (run.bossAwake && w.hazards.some((h) => h.warn && Math.hypot(h.x - w.heroX, h.y - w.heroY) < h.radius + 60)) play('march');
+    else if (foes > 0 && (hp < max * 0.5 || (w.hero >= 0 && w.hp[w.hero]! < w.maxHp[w.hero]! * (run.bossAwake ? 0.9 : 0.7)))) play('march');
+    else play('reel');
   }
 
   private shop(): void {

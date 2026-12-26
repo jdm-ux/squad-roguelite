@@ -1,4 +1,4 @@
-import { colors } from '../theme';
+import { colors, t, world } from '../theme';
 
 type Child = Node | string;
 
@@ -27,10 +27,19 @@ export function checkbox(label: string, checked: boolean, onChange: (on: boolean
   return { node: el('label', {}, input, label), input };
 }
 
-/** Theme colors become CSS variables; --ui scales every menu with the window. */
-export function initUi(): HTMLElement {
+/** The current world's colors become CSS variables, and its own style sheet applies. */
+export function dressUi(): void {
   const root = document.documentElement;
   for (const [k, v] of Object.entries(colors)) root.style.setProperty(`--c-${k}`, v);
+  root.dataset.world = world().id;
+  root.style.setProperty('--title-art', world().art ? `url("${new URL(world().art!.title, document.baseURI).href}")` : 'none');
+  document.title = t('title.game');
+}
+
+/** --ui scales every menu with the window. */
+export function initUi(): HTMLElement {
+  const root = document.documentElement;
+  dressUi();
   const fit = () => {
     const s = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
     root.style.setProperty('--ui', String(Math.min(1.6, Math.max(0.8, s))));

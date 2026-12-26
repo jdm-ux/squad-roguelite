@@ -1,10 +1,11 @@
 import Phaser from 'phaser';
 import { BattleScene } from './scenes/battle';
 import { RunScene } from './scenes/runScene';
-import { colors } from './theme';
+import { colors, useWorld } from './theme';
 import { initUi } from './ui/dom';
 import './ui/ui.css';
 
+useWorld('dance');
 initUi();
 
 /** Render at device resolution, capped so high-density laptops are not overworked. */
@@ -15,7 +16,7 @@ const game = new Phaser.Game({
   parent: 'game',
   backgroundColor: colors.background,
   scale: { mode: Phaser.Scale.NONE, width: innerWidth * density(), height: innerHeight * density(), zoom: 1 / density() },
-  render: { antialias: true, powerPreference: 'high-performance' },
+  render: { antialias: true, mipmapFilter: 'LINEAR_MIPMAP_LINEAR', powerPreference: 'high-performance' },
   audio: { noAudio: true },
   banner: false,
   scene: [RunScene, BattleScene],

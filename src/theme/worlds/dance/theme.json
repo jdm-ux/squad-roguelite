@@ -1,0 +1,33 @@
+{
+  "view": 600,
+  "floor": "churchyard",
+  "colors": {
+    "background": "#0d0a09", "void": "#0d0a09", "floorA": "#1c1613", "floorB": "#1c1613", "wall": "#e4d6b8", "wallTop": "#120e0d",
+    "allyBar": "#efe4cb", "enemyBar": "#e2452f", "barBack": "#0d0a09", "heal": "#ffffff", "taunt": "#e2452f", "ring": "#f0705c", "hit": "#8f8470",
+    "allyShot": "#efe4cb", "enemyShot": "#ff5a3c", "leash": "#a89b80",
+    "uiPanel": "#14100f", "uiText": "#efe4cb", "uiMuted": "#b3a68b", "uiButton": "#2a221e", "uiAccent": "#f0705c", "uiGood": "#efe4cb", "uiBad": "#f0705c",
+    "gold": "#e9c46a", "danger": "#e2452f", "exit": "#e2452f", "rare": "#f0705c", "mapFloor": "#5b5143", "mapEnemy": "#e2452f",
+    "blast": "#ff8a5c", "burn": "#ff7a4a", "slow": "#9dc3cf", "shield": "#efe4cb", "zone": "#e2452f",
+    "warden": "#e9dcc0", "fighter": "#f0705c", "marksman": "#d9b36c", "mystic": "#a9c4bd", "steady": "#c9b38a", "swift": "#bcd0a0", "ember": "#ff8a5c", "spirit": "#b9b3d6"
+  },
+  "sprites": {
+    "captain": {"color": "#c4301f", "height": 60},
+    "guard": {"color": "#e9dcc0"}, "ward": {"color": "#e9dcc0"}, "blade": {"color": "#e9dcc0"}, "breaker": {"color": "#e9dcc0"}, "torch": {"color": "#e9dcc0"},
+    "bow": {"color": "#e9dcc0"}, "lobber": {"color": "#e9dcc0"}, "chill": {"color": "#e9dcc0"}, "mender": {"color": "#e9dcc0"}, "caller": {"color": "#e9dcc0"},
+    "wisp": {"color": "#e9dcc0", "height": 46}, "hulk": {"color": "#e9dcc0", "height": 88},
+    "grunt": {"color": "#e2452f", "height": 52}, "runner": {"color": "#e2452f", "height": 58}, "spitter": {"color": "#e2452f", "height": 52}, "brute": {"color": "#e2452f", "height": 76}, "colossus": {"color": "#e2452f", "height": 62},
+    "chest": {"color": "#e9c46a", "height": 62}, "cache": {"color": "#e9c46a", "height": 54}, "recruit": {"color": "#efe4cb", "height": 62}, "shrine": {"color": "#f0705c", "height": 80}, "exit": {"color": "#ffffff", "height": 78}
+  },
+  "fx": {
+    "glow": {"frame": "burst", "size": 0.36, "tint": true},
+    "bones": {"frame": "bones", "size": 0.5, "tint": false},
+    "cross": {"frame": "heal", "size": 1.1, "tint": false},
+    "coins": {"frame": "cache", "size": 0.7, "tint": false},
+    "note": {"frame": "note", "size": 0.8, "tint": true}
+  },
+  "tunes": {
+    "march": {"color": "#efe4cb", "beatsPerMinute": 112, "reach": 0.75},
+    "reel": {"color": "#f0705c", "beatsPerMinute": 176, "reach": 1.35},
+    "lament": {"color": "#a9c4bd", "beatsPerMinute": 66, "reach": 1.1}
+  }
+}

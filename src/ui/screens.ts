@@ -2,7 +2,7 @@ import type { Run } from '../core/run';
 import { perkList, rules } from '../core/run';
 import { TICK_RATE } from '../core/constants';
 import { iconUrl } from '../render/shapes';
-import { aboutOf, howToPlay, nameOf, t } from '../theme';
+import { aboutOf, howToPlay, nameOf, t, world, worldThemes } from '../theme';
 import { button, el } from './dom';
 
 /** Full-screen menus. Only one is open at a time. */
@@ -23,12 +23,17 @@ export class Screens {
     this.root.append(this.open);
   }
 
-  title(onStart: (seed: string) => void, onCrowd: () => void): void {
+  title(onStart: (seed: string) => void, onCrowd: () => void, onWorld: (id: string) => void): void {
     const seed = el('input', { type: 'text', id: 'seed', maxLength: 24, placeholder: t('title.seed'), ariaLabel: t('title.seed'), autocomplete: 'off', spellcheck: false });
-    this.show('title', el('h1', {}, t('title.game')),
-      el('ul', {}, ...howToPlay.map((line) => el('li', {}, line))),
+    this.show('title', el('h1', {}, t('title.game')), el('p', { className: 'tag' }, t('title.tag')),
+      el('ul', {}, ...howToPlay().map((line) => el('li', {}, line))),
       button(t('title.start'), () => onStart(seed.value.trim()), 'primary big'),
-      el('div', { className: 'row-line' }, seed, button(t('title.crowd'), onCrowd)));
+      el('div', { className: 'row-line' }, seed, button(t('title.crowd'), onCrowd)),
+      el('div', { className: 'row-line worlds' }, el('span', {}, t('title.world')), ...worldThemes.map((w) => {
+        const b = button(t(`title.${w.id}`), () => onWorld(w.id));
+        b.ariaPressed = String(w.id === world().id);
+        return b;
+      })));
   }
 
   /** Pick perks, then go. `last` keeps the previous choice, so replaying is quick. */

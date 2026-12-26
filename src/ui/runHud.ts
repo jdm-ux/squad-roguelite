@@ -5,11 +5,15 @@ import { aboutOf, colors, groupColor, nameOf, spriteFor, t, topOf } from '../the
 import { button, el } from './dom';
 import { setText } from './hud';
 
+/** As bound in input.ts. */
+const TUNE_KEYS = ['Q', 'E', 'F'];
+
 export interface RunActions {
   buy(i: number): void;
   reroll(): void;
   sell(uid: number): void;
   leave(): void;
+  tune(i: number): void;
   resume(): void;
   quit(): void;
 }
@@ -53,6 +57,7 @@ export class RunHud {
   private readonly map = el('canvas', { className: 'minimap' });
   private readonly shown = new Map<HTMLElement, string>();
   private selected = -1;
+  private readonly tunes = el('div', { className: 'tunes' });
 
   private readonly alarm = el('div', { className: 'alarm' });
 
@@ -71,6 +76,7 @@ export class RunHud {
       this.synergies,
       this.bossBox, this.toasts, this.leave, this.map,
       el('div', { className: 'bottom' },
+        this.tunes,
         el('div', { className: 'panel squad' }, this.squadTitle, this.squad, this.sellRow),
         el('div', { className: 'panel shop-box' }, el('div', { className: 'shop-row' }, this.goldText, this.shop), el('p', { className: 'keys' }, t('run.controls'))),
         el('div', { className: 'panel loot' }, el('h2', {}, t('run.loot')), this.loot))));
@@ -98,6 +104,7 @@ export class RunHud {
     }
     this.leave.hidden = !run.atExit;
 
+    this.drawTunes(run);
     this.drawShop(run);
     this.drawSquad(run);
     this.drawLoot(run);
@@ -130,6 +137,18 @@ export class RunHud {
     if (this.shown.get(node) === key) return;
     this.shown.set(node, key);
     node.replaceChildren(...build());
+  }
+
+  private drawTunes(run: Run): void {
+    const wait = run.stats.ticks < run.tuneReadyAt;
+    this.refresh(this.tunes, `${run.tune}${wait}`, () => (run.tunes.length ? [el('span', { className: 'label' }, t('run.tune')), ...run.tunes.map((x, i) => {
+      const b = button('', () => this.on.tune(i), 'tune');
+      b.ariaPressed = String(i === run.tune);
+      b.disabled = wait && i !== run.tune;
+      b.append(icon(x.id), el('strong', {}, nameOf(x.id)), el('kbd', {}, TUNE_KEYS[i]!),
+        el('span', { className: 'tip', role: 'tooltip' }, el('strong', {}, nameOf(x.id)), aboutOf(x.id)));
+      return b;
+    })] : []));
   }
 
   private drawShop(run: Run): void {

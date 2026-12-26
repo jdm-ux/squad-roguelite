@@ -2,27 +2,45 @@ import Phaser from 'phaser';
 import { ALLY, Ev, MAX_ENTITIES } from '../core/constants';
 import type { World } from '../core/world';
 import type { Thing } from '../core/run';
-import { colors, hex, spriteFor } from '../theme';
+import { artOf, colors, hex, spriteFor, world as worldTheme } from '../theme';
+import { artKey } from './art';
+import { paintChurchyard } from './floors/churchyard';
+import { paintPlain, type Point } from './floors/plain';
 import { ATLAS, PX_SIZE, SHAPE_RADIUS, TURNS } from './shapes';
 
 type Img = Phaser.GameObjects.Image;
 
-interface Look { frame: string; tint: number; flash: number; bar: boolean; scale: number; turns: boolean }
+interface Look {
+  frame: string; tint: number; flash: number; bar: boolean; scale: number; turns: boolean;
+  /** Mostly black art: a hit has to light it up, a tint would not show. */
+  dark?: boolean;
+  /** Art worlds only: frames by tier and dance step. */
+  steps: [string, string][];
+}
 interface Fx { img: Img; life: number; max: number; from: number; to: number; alpha: number; rise: number; chase: boolean; x: number; y: number }
 
 const MAX_FX = 256;
 const BAR_H = 3;
 /** Enemies at least this large show a health bar. */
 const BIG = 16;
+/** Side of a painted piece of floor, in world pixels. */
+const CHUNK = 1024;
 
 /** Draws a World. Reads it, never changes it. All images are pooled. */
 export class WorldView {
   showLeash = false;
   private world!: World;
   private looks: Look[] = [];
-  private floor: Img | null = null;
-  private floorKey = '';
+  private floor: { key: string; img: Img }[] = [];
   private floors = 0;
+  /** The current world has pictures: figures stand upright, overlap by depth and dance. */
+  private art = false;
+  /** Counts beats of the tune; whole numbers are the moments feet land. */
+  private beat = 0;
+  private tuneId = '';
+  private pulses: { age: number; color: number; reach: number }[] = [];
+  private readonly step = new Uint8Array(MAX_ENTITIES);
+  private readonly side = new Int8Array(MAX_ENTITIES);
   private readonly groundLayer: Phaser.GameObjects.Layer;
   private readonly thingLayer: Phaser.GameObjects.Layer;
   private readonly ground: Phaser.GameObjects.Graphics;
@@ -46,26 +64,38 @@ export class WorldView {
   private readonly shields: Img[] = [];
   /** 0 plain, 1 just hit, 2 marked by the hero, 3 burning, 4 slowed or stunned. */
   private readonly flashing = new Uint8Array(MAX_ENTITIES);
-  private readonly allyShot = hex(colors.allyShot);
-  private readonly enemyShot = hex(colors.enemyShot);
 
   constructor(private readonly scene: Phaser.Scene) {
     this.groundLayer = scene.add.layer();
     this.ground = scene.add.graphics();
     this.thingLayer = scene.add.layer();
     this.leash = scene.add.graphics();
-    this.heroRing = scene.add.image(0, 0, ATLAS, 'ring').setTint(hex(colors.ring)).setAlpha(0.8);
+    this.heroRing = scene.add.image(0, 0, ATLAS, 'ring').setAlpha(0.8);
     this.unitLayer = scene.add.layer();
     this.barLayer = scene.add.layer();
     this.shotLayer = scene.add.layer();
     this.fxLayer = scene.add.layer();
   }
 
-  setWorld(world: World, things: Thing[] = []): void {
+  setWorld(world: World, things: Thing[] = [], centers: readonly Point[] = [{ x: world.map.width / 2, y: world.map.height / 2 }]): void {
     this.world = world;
+    const theme = worldTheme();
+    this.art = !!theme.art;
+    this.pulses = [];
+    this.heroRing.setTint(hex(colors.ring));
     this.looks = world.content.defs.map((d) => {
       const s = spriteFor(d.id);
+      if (this.art) {
+        const enemy = world.content.enemies.includes(d);
+        const at = (tier: number, step: string) => (artOf(`${d.id}${tier}${step}`) ? `${d.id}${tier}${step}` : `${d.id}1${step}`);
+        const k = artOf(`${d.id}1a`)?.k ?? 1;
+        return {
+          frame: '', tint: hex(s.color), flash: hex(enemy ? colors.hit : colors.danger), bar: !d.boss && (d.radius >= BIG || !enemy), dark: enemy,
+          scale: ((s.height ?? d.radius * 5.2) / 100) / k, turns: false, steps: [1, 2, 3].map((t) => [at(t, 'a'), at(t, 'b')]),
+        };
+      }
       return {
+        steps: [],
         frame: s.shape, tint: hex(s.color), flash: blend(hex(s.color), hex(colors.hit), d.boss ? 0.15 : 0.55),
         // small enemies die fast; bars over all of them would hide the crowd
         bar: d.radius >= BIG || !world.content.enemies.includes(d),
@@ -79,10 +109,21 @@ export class WorldView {
     for (const t of this.things) t.img.destroy();
     this.things = things.map((thing) => {
       const look = spriteFor(thing.kind);
+      if (this.art) {
+        const img = this.make(this.unitLayer).setTexture(artKey(), thing.kind).setPosition(thing.x, thing.y + 14).setDepth(thing.y + 4);
+        return { thing, img: img.setScale((look.height ?? 60) / 100 / artOf(thing.kind)!.k).setVisible(true) };
+      }
       const img = this.make(this.thingLayer).setFrame(look.shape).setTint(hex(look.color)).setPosition(thing.x, thing.y);
       return { thing, img: img.setVisible(true) };
     });
-    this.drawFloor();
+    this.drawFloor(centers, theme.floor === 'churchyard' ? paintChurchyard : paintPlain, this.art ? 1.5 : 1);
+  }
+
+  /** The tune whose beat the squad dances to. */
+  setTune(id: string): void {
+    if (id === this.tuneId) return;
+    this.tuneId = id;
+    this.beat = Math.ceil(this.beat) - 0.001; // land the first beat at once
   }
 
   /** Turn new events into effects. The scene clears them afterwards. */
@@ -94,7 +135,12 @@ export class WorldView {
       const size = w.evSize[i]!;
       const s = size / SHAPE_RADIUS;
       switch (w.evType[i]) {
-        case Ev.Death: this.addFx('glow', x, y, this.looks[w.evDef[i]!]!.tint, s * 1.2, s * 3, 0.9, 0.28); break;
+        case Ev.Death:
+          if (this.art && w.evFaction[i] === ALLY) {
+            this.addFx('bones', x, y - 8, 0xffffff, s * 1.6, s * 2.4, 1, 0.55);
+            break;
+          }
+          this.addFx('glow', x, y, this.looks[w.evDef[i]!]!.tint, s * 1.2, s * 3, 0.9, 0.28); break;
         case Ev.Heal: this.addFx('cross', x, y - size, hex(colors.heal), 0.22, 0.3, 1, 0.5, 26); break;
         case Ev.Nova: this.addFx('ring', x, y, this.looks[w.evDef[i]!]!.tint, s * 0.3, s, 0.9, 0.25); break;
         case Ev.Taunt: this.addFx('ring', x, y, hex(colors.taunt), s, s * 0.25, 0.7, 0.35); break;
@@ -112,6 +158,7 @@ export class WorldView {
   /** alpha: how far we are between the previous and the current tick, 0..1. */
   draw(alpha: number, dt: number): void {
     this.time += dt;
+    this.keepTime(dt);
     this.drawGround(alpha);
     this.drawUnits(alpha);
     this.drawShots(alpha);
@@ -132,6 +179,7 @@ export class WorldView {
     const enemyBar = hex(colors.enemyBar);
     for (let e = this.units.length; e < w.high; e++) {
       this.units[e] = this.make(this.unitLayer);
+      this.side[e] = 1;
       this.shields[e] = this.make(this.barLayer).setFrame('ring').setTint(hex(colors.shield)).setAlpha(0.8);
       this.pips[e] = this.make(this.barLayer).setTint(hex(colors.gold)).setScale(0.3);
       this.barBack[e] = this.make(this.barLayer).setTint(hex(colors.barBack));
@@ -154,7 +202,11 @@ export class WorldView {
       if (this.shownGen[e] !== w.gen[e]) {
         this.shownGen[e] = w.gen[e]!;
         this.flashing[e] = 0;
-        img.setFrame(look.frame).setTint(look.tint).setScale(look.scale * (w.radius[e]! / w.content.defs[def]!.radius));
+        const scale = look.scale * (w.radius[e]! / w.content.defs[def]!.radius);
+        if (this.art) {
+          this.step[e] = 2; // neither step yet, so the first draw sets one
+          img.setTexture(artKey(), look.steps[0]![0]).setTint(0xffffff).setTintMode(Phaser.TintModes.MULTIPLY).setScale(scale);
+        } else img.setTexture(ATLAS, look.frame).setTint(look.tint).setTintMode(Phaser.TintModes.MULTIPLY).setScale(scale).setOrigin(0.5);
         img.rotation = 0;
         const tier = w.tier[e]!;
         if (tier > 1) pip.setFrame(tier === 2 ? 'pip1' : 'pip2');
@@ -166,12 +218,13 @@ export class WorldView {
       const lunge = sinceAct < 5 ? Math.sin((sinceAct / 5) * Math.PI) * 5 : 0;
       x += w.aimX[e]! * lunge;
       y += w.aimY[e]! * lunge;
-      img.setPosition(x, y);
+      if (this.art) this.pose(e, img, look, x, y, sinceAct);
+      else img.setPosition(x, y);
       img.visible = true;
       img.alpha = w.awake[e] ? 1 : 0.5;
       guard.visible = w.shield[e]! > 0 && w.tick < w.shieldUntil[e]!;
       if (guard.visible) guard.setPosition(x, y).setScale((w.radius[e]! + 4) / SHAPE_RADIUS);
-      pip.visible = w.tier[e]! > 1;
+      pip.visible = w.tier[e]! > 1 && !this.art;
       if (pip.visible) pip.setPosition(x, y + w.radius[e]! + 5);
 
       if (look.turns) {
@@ -184,7 +237,9 @@ export class WorldView {
       const flash = w.tick - w.lastHitTick[e]! < 3 ? 1 : w.tick < w.markedUntil[e]! ? 2 : w.tick < w.burnUntil[e]! ? 3 : w.tick < Math.max(w.slowUntil[e]!, w.stunUntil[e]!) ? 4 : 0;
       if (flash !== this.flashing[e]) {
         this.flashing[e] = flash;
-        img.setTint(flash === 1 ? look.flash : flash === 0 ? look.tint : blend(look.tint, hex([colors.gold, colors.burn, colors.slow][flash - 2]!), 0.55));
+        const base = this.art ? 0xffffff : look.tint;
+        img.setTintMode(look.dark && flash === 1 ? Phaser.TintModes.SCREEN : Phaser.TintModes.MULTIPLY);
+        img.setTint(flash === 1 ? look.flash : flash === 0 ? base : blend(base, hex([colors.gold, colors.burn, colors.slow][flash - 2]!), this.art ? 0.85 : 0.55));
       }
 
       const f = w.hp[e]! / w.maxHp[e]!;
@@ -193,18 +248,18 @@ export class WorldView {
       if (showBar) {
         const r = w.radius[e]!;
         const width = r * 1.8;
-        const by = y - r - 7;
+        const by = this.art ? y + r * 0.55 + 5 : y - r - 7; // under the feet, clear of the faces behind
         back.setPosition(x, by).setScale((width + 2) / PX_SIZE, (BAR_H + 2) / PX_SIZE);
         fill.setPosition(x - width / 2, by).setScale((width * Math.max(0, f)) / PX_SIZE, BAR_H / PX_SIZE);
       }
     }
     const hero = this.heroPosition(alpha);
-    this.heroRing.setPosition(hero.x, hero.y).setVisible(w.hero >= 0).setScale((w.heroDef.radius + 9) / SHAPE_RADIUS);
+    this.heroRing.setPosition(hero.x, hero.y + (this.art ? 5 : 0)).setVisible(w.hero >= 0).setScale((w.heroDef.radius + 9) / SHAPE_RADIUS);
   }
 
   private drawShots(alpha: number): void {
     const w = this.world;
-    for (let s = this.shots.length; s < w.shotHigh; s++) this.shots[s] = this.make(this.shotLayer).setFrame('circle');
+    for (let s = this.shots.length; s < w.shotHigh; s++) this.shots[s] = this.make(this.shotLayer);
     for (let s = 0; s < this.shots.length; s++) {
       const img = this.shots[s]!;
       if (s >= w.shotHigh || !w.shotAlive[s]) {
@@ -213,8 +268,17 @@ export class WorldView {
       }
       img.visible = true;
       img.setPosition(lerp(w.shotPx[s]!, w.shotX[s]!, alpha), lerp(w.shotPy[s]!, w.shotY[s]!, alpha));
+      if (this.art) {
+        const ally = w.shotFaction[s] === ALLY;
+        const frame = !ally ? 'ember' : w.shotFromHero[s] ? 'note' : w.shotSplash[s]! > 0 ? 'fireskull' : 'arrow';
+        if (img.frame.name !== frame) img.setTexture(artKey(), frame).setTint(0xffffff);
+        img.setScale((ally ? 0.2 + w.shotRadius[s]! * 0.05 : (w.shotRadius[s]! * 1.5) / 13) / artOf(frame)!.k);
+        img.rotation = frame === 'arrow' || frame === 'fireskull' ? Math.atan2(w.shotVy[s]!, w.shotVx[s]!) : 0;
+        continue;
+      }
+      if (img.frame.name !== 'circle') img.setTexture(ATLAS, 'circle').setOrigin(0.5).setRotation(0);
       img.setScale((w.shotRadius[s]! * 1.3) / SHAPE_RADIUS);
-      const tint = w.shotFaction[s] === ALLY ? this.allyShot : this.enemyShot;
+      const tint = hex(w.shotFaction[s] === ALLY ? colors.allyShot : colors.enemyShot);
       if (img.tintTopLeft !== tint) img.setTint(tint);
     }
   }
@@ -225,6 +289,14 @@ export class WorldView {
       if (this.fx.length >= MAX_FX) return;
       f = { img: this.make(this.fxLayer), life: 0, max: 1, from: 0, to: 0, alpha: 1, rise: 0, chase: false, x: 0, y: 0 };
     }
+    const look = this.art ? worldTheme().fx?.[frame] : undefined;
+    if (look) {
+      const k = look.size / artOf(look.frame)!.k;
+      from *= k;
+      to *= k;
+      if (!look.tint) tint = 0xffffff;
+      f.img.setTexture(artKey(), look.frame);
+    } else f.img.setTexture(ATLAS, frame).setOrigin(0.5);
     f.life = 0;
     f.max = seconds;
     f.from = from;
@@ -234,7 +306,7 @@ export class WorldView {
     f.chase = chase;
     f.x = x;
     f.y = y;
-    f.img.setFrame(frame).setTint(tint).setPosition(x, y).setScale(from).setAlpha(alpha).setVisible(true);
+    f.img.setTint(tint).setPosition(x, y).setScale(from).setAlpha(alpha).setVisible(true);
     this.fx.push(f);
   }
 
@@ -274,6 +346,14 @@ export class WorldView {
   private drawGround(alpha: number): void {
     const w = this.world;
     const g = this.ground.clear();
+    const hero = this.heroPosition(alpha);
+    for (const p of this.pulses) {
+      // rings of music, carved into the ground
+      const k = 1 - (1 - p.age) ** 2;
+      const width = (60 + p.reach * 230 * k) * 2;
+      g.lineStyle(5 * (1 - p.age) + 1, p.color, 0.55 * (1 - p.age)).strokeEllipse(hero.x, hero.y + 6, width, width / 1.4, 48);
+      g.lineStyle(2 * (1 - p.age) + 0.5, p.color, 0.35 * (1 - p.age)).strokeEllipse(hero.x, hero.y + 6, width * 0.86, (width * 0.86) / 1.4, 48);
+    }
     for (const z of w.zones) {
       const fade = Math.min(1, (z.until - w.tick) / 20);
       g.fillStyle(hex(colors.zone), 0.2 * fade).fillCircle(z.x, z.y, z.radius);
@@ -288,7 +368,7 @@ export class WorldView {
     }
     for (const { thing, img } of this.things) {
       img.visible = !thing.used;
-      if (thing.used) continue;
+      if (thing.used || this.art) continue;
       const pulse = 1 + Math.sin(this.time * 3) * 0.06;
       if (thing.kind === 'exit') {
         img.setScale(1.5 * pulse);
@@ -297,40 +377,72 @@ export class WorldView {
     }
   }
 
-  /** The floor never changes, so it is painted once into a texture and drawn as one image. */
-  private drawFloor(): void {
+  /** The floor never changes, so it is painted once, in squares small enough for any graphics card. */
+  private drawFloor(centers: readonly Point[], paint: typeof paintPlain, detail: number): void {
     const { map } = this.world;
-    const t = map.tile;
-    if (this.floor) {
-      this.floor.destroy();
-      this.scene.textures.remove(this.floorKey);
+    for (const f of this.floor) {
+      f.img.destroy();
+      this.scene.textures.remove(f.key);
     }
-    this.floorKey = `floor${++this.floors}`;
-    const tex = this.scene.textures.createCanvas(this.floorKey, map.width, map.height)!;
-    const g = tex.getContext();
-    g.fillStyle = colors.void;
-    g.fillRect(0, 0, map.width, map.height);
-    for (let r = 0; r < map.rows; r++) {
-      for (let c = 0; c < map.cols; c++) {
-        if (!map.isSolid(c, r)) {
-          g.fillStyle = ((c >> 1) + (r >> 1)) % 2 ? colors.floorA : colors.floorB;
-          g.fillRect(c * t, r * t, t, t);
-          continue;
-        }
-        // only walls that border a floor are worth showing
-        let edge = false;
-        for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (!map.isSolid(c + i, r + j)) edge = true;
-        if (!edge) continue;
-        g.fillStyle = colors.wall;
-        g.fillRect(c * t, r * t, t, t);
-        g.fillStyle = colors.wallTop;
-        g.fillRect(c * t + 3, r * t + 3, t - 6, t - 6);
+    this.floor = [];
+    for (let y0 = 0; y0 < map.height; y0 += CHUNK) {
+      for (let x0 = 0; x0 < map.width; x0 += CHUNK) {
+        const x1 = Math.min(map.width, x0 + CHUNK), y1 = Math.min(map.height, y0 + CHUNK);
+        const key = `floor${++this.floors}`;
+        const tex = this.scene.textures.createCanvas(key, (x1 - x0) * detail, (y1 - y0) * detail)!;
+        const g = tex.getContext();
+        g.scale(detail, detail);
+        g.translate(-x0, -y0);
+        paint(g, map, centers, { x0, y0, x1, y1 });
+        tex.refresh();
+        if (!this.art) tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
+        const img = this.scene.make.image({ key }, false).setOrigin(0, 0).setPosition(x0, y0).setScale(1 / detail);
+        this.groundLayer.add(img);
+        this.floor.push({ key, img });
       }
     }
-    tex.refresh();
-    tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
-    this.floor = this.scene.make.image({ key: this.floorKey }, false).setOrigin(0, 0);
-    this.groundLayer.add(this.floor);
+  }
+
+  /** Move the music along; every beat sends a ring and a note out from the hero. */
+  private keepTime(dt: number): void {
+    for (const p of this.pulses) p.age += dt / 0.9;
+    this.pulses = this.pulses.filter((p) => p.age < 1);
+    const tune = worldTheme().tunes?.[this.tuneId];
+    const before = Math.floor(this.beat);
+    this.beat += dt * ((tune?.beatsPerMinute ?? 100) / 60);
+    if (!tune || Math.floor(this.beat) === before || this.world.hero < 0) return;
+    const color = hex(tune.color);
+    this.pulses.push({ age: 0, color, reach: tune.reach });
+    const { x, y } = this.heroPosition(1);
+    this.addFx('note', x + (before % 2 ? 16 : -14), y - 48, color, 0.55, 0.8, 1, 0.9, 34);
+  }
+
+  /** A standing figure: feet on the ground, drawn over whoever stands behind, hopping in time. */
+  private pose(e: number, img: Img, look: Look, x: number, y: number, sinceAct: number): void {
+    const w = this.world;
+    const vx = w.vx[e]!;
+    const moving = vx * vx + w.vy[e]! ** 2 > 300;
+    const turn = sinceAct < 14 ? w.aimX[e]! : moving ? vx / 40 : 0;
+    if (Math.abs(turn) > 0.25) this.side[e] = turn < 0 ? -1 : 1;
+    const ally = w.faction[e] === ALLY;
+    const boss = w.content.defs[w.def[e]!]!.boss;
+    let hop = 0;
+    let step = 0;
+    if (w.tick >= w.stunUntil[e]! && w.awake[e]) {
+      // the dead dance all the time; the living only walk
+      const beat = ally ? this.beat : moving ? this.time * (boss ? 2.4 : 5) + e * 0.37 : 0;
+      const k = beat % 1;
+      step = (Math.floor(beat) + (ally ? e : 0)) & 1;
+      hop = 4 * k * (1 - k) * (boss ? 9 : ally && !moving ? 4 : 6);
+    }
+    if (step !== this.step[e]) {
+      this.step[e] = step;
+      img.setFrame(look.steps[w.tier[e]! - 1]![step]!);
+    }
+    img.flipX = this.side[e]! < 0;
+    if (img.flipX) img.originX = 1 - img.frame.pivotX;
+    else img.originX = img.frame.pivotX;
+    img.setPosition(x, y + w.radius[e]! * 0.55 - hop).setDepth(y);
   }
 
   private make(layer: Phaser.GameObjects.Layer): Img {

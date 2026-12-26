@@ -11,7 +11,12 @@
       "Units share classes and tags. Every copy you own counts toward their bonuses, merged ones too.",
       "Fallen minions return after a while. Your hero does not.",
       "The longer you stay on a floor, the more enemies come looking for you."
-    ]
+    ],
+    "tag": "",
+    "world": "World",
+    "plain": "Plain shapes",
+    "dance": "The Long Dance",
+    "loading": "Opening the gate..."
   },
   "names": {
     "captain": "Captain",
@@ -173,7 +178,7 @@
     "leaveNote": "No way back. You keep your squad, gold and loot.",
     "chooseTitle": "Choose one",
     "skip": "Take {n} gold instead",
-    "controls": "1 to 5 buy, R reroll, E leave at the exit, Esc pause",
+    "controls": "1 to 5 buy, R reroll, Space leave at the exit, Esc pause",
     "pausedNote": "You can still shop while paused.",
     "nMerge": "{name} reached tier {tier}",
     "nRecruit": "{name} joins your squad",
@@ -186,7 +191,8 @@
     "count": "{n}/{next}",
     "top": "Tier 3: {text}",
     "free": "Free",
-    "nDeal": "{name} accepts"
+    "nDeal": "{name} accepts",
+    "tune": "Your tune"
   },
   "end": {
     "won": "Dungeon cleared",

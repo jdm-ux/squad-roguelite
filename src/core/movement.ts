@@ -33,8 +33,9 @@ const rankCount = new Int32Array(8);
 /** Hand every minion a spot around the hero: support inside, tanks outside. */
 export function stepFormation(w: World, allies: number): void {
   const ids = w.ids[ALLY];
-  w.formationRadius = SLOT_SPACING * Math.sqrt(allies + 1);
-  w.leash = LEASH_BASE + w.formationRadius;
+  const spacing = SLOT_SPACING * w.spacingScale;
+  w.formationRadius = spacing * Math.sqrt(allies + 1);
+  w.leash = LEASH_BASE * w.leashScale + w.formationRadius;
   if (w.tick % 5 !== 1) return;
   rankCount.fill(0);
   for (let i = 0; i < allies; i++) rankCount[w.content.defs[w.def[ids[i]!]!]!.rank + 1]!++;
@@ -43,7 +44,7 @@ export function stepFormation(w: World, allies: number): void {
     const e = ids[i]!;
     if (e === w.hero) continue;
     const slot = rankCount[w.content.defs[w.def[e]!]!.rank]!++;
-    const dist = SLOT_SPACING * Math.sqrt(slot + 2.5);
+    const dist = spacing * Math.sqrt(slot + 2.5);
     let sx = spiralX[slot]! * dist;
     let sy = spiralY[slot]! * dist;
     // near walls, pull the spot in until the hero could walk straight to it
@@ -130,6 +131,7 @@ export function stepMovement(w: World): void {
       const isAlly = w.faction[e] === ALLY;
 
       if (isAlly) {
+        speed *= w.paceScale;
         const hx = w.heroX - x;
         const hy = w.heroY - y;
         const far = Math.sqrt(hx * hx + hy * hy);

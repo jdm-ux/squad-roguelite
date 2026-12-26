@@ -6,13 +6,11 @@ import { Sandbox, sandboxConfig } from '../core/sandbox';
 import { InputRouter } from '../input/input';
 import { buildShapeAtlas } from '../render/shapes';
 import { WorldView } from '../render/worldView';
-import { t } from '../theme';
+import { t, world } from '../theme';
 import { DebugPanel } from '../ui/debugPanel';
 import { Hud } from '../ui/hud';
 import { PerfMeter, summarize } from '../ui/perf';
 
-/** World units visible from top to bottom at zoom 1, whatever the window size. */
-const VIEW_HEIGHT = 720;
 const HERO_RETURN_SECONDS = 3;
 const MAX_STEPS_PER_FRAME = 6;
 
@@ -139,7 +137,7 @@ export class BattleScene extends Phaser.Scene {
       cam.centerOn(map.width / 2, map.height / 2);
       return;
     }
-    cam.setZoom((height / VIEW_HEIGHT) * this.zoom);
+    cam.setZoom((height / (world().view ?? 720)) * this.zoom);
     const hero = this.view.heroPosition(this.accumulator / DT);
     cam.centerOn(hero.x, hero.y);
   }
@@ -153,6 +151,7 @@ export class BattleScene extends Phaser.Scene {
     this.sandbox.world.heroSafe = this.debug.heroSafe.checked;
     this.sandbox.world.allSafe = this.debug.allSafe.checked;
     this.view.setWorld(this.sandbox.world);
+    this.view.setTune(Object.keys(world().tunes ?? {})[0] ?? '');
     this.debug.setResult('');
   }
 

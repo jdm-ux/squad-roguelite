@@ -1,0 +1,67 @@
+{
+  "title": {
+    "game": "The Long Dance",
+    "tag": "You play the fiddle, and the dead get up to dance.",
+    "start": "Strike up",
+    "how": [
+      "Move with WASD or the arrow keys. The dead dance after you and fight on their own.",
+      "Q, E and F change your tune. The march keeps you all safe, the reel is fast and reckless, the lament calls the fallen back.",
+      "Raise more dancers at the bottom of the screen, any time. Three of a kind share their bones and build one bigger dancer.",
+      "If the fiddler falls, the music stops."
+    ]
+  },
+  "names": {
+    "captain": "Fiddler", "halls": "The Old Churchyard",
+    "guard": "Drummer", "ward": "Pallbearer", "blade": "Reaper", "breaker": "Mason", "torch": "Candler", "bow": "Archer", "lobber": "Juggler", "chill": "Bride", "mender": "Widow", "caller": "Bellman",
+    "wisp": "Rattler", "hulk": "Bone Giant",
+    "grunt": "Gravekeeper", "runner": "Hound", "spitter": "Watchman", "brute": "Undertaker", "colossus": "The Bell Tower",
+    "march": "March", "reel": "Reel", "lament": "Lament",
+    "twinString": "Second String", "needleTips": "Coffin Nails", "spikedPlate": "Thorn Collar", "redCharm": "Borrowed Heart", "lastSpark": "Last Candle", "chainFuse": "Wake Powder", "echoBell": "Echo Bell", "sharpCup": "Bitter Cup",
+    "bannerPin": "Red Banner", "smallBand": "Small Band", "hotCoals": "Grave Fire", "quickReel": "Quick Step", "longLamp": "Long Lamp", "oldSigil": "Old Seal",
+    "forge": "The bone setter", "pact": "The pact", "mirror": "The mirror", "tithe": "The tithe", "attune": "The tuning peg", "horn": "The horn"
+  },
+  "about": {
+    "guard": "Tough. Drums enemies onto itself.",
+    "ward": "Tough. Its coffin thumps the ground and slows enemies nearby.",
+    "blade": "Fast. Swings the scythe full circle when surrounded.",
+    "breaker": "Slow, heavy blows with a gravestone. They stun.",
+    "torch": "Spins with candles and scorches everything around it.",
+    "bow": "Steady single arrows from range.",
+    "lobber": "Throws burning skulls that burst on a group.",
+    "chill": "Her cold flowers slow whoever they hit.",
+    "mender": "Heals whoever is hurt most by candlelight.",
+    "caller": "Rings up little rattlers to fight.",
+    "march": "The squad stays close. Everyone, you too, takes far less damage, but the dead hit softer.",
+    "reel": "The dead run and strike much faster and roam farther. Everyone takes more damage.",
+    "lament": "The fallen climb back seven times as fast. The dead hit softer.",
+    "lastSpark": "Fallen dancers explode, rattlers included.",
+    "echoBell": "Bellmen keep two more rattlers each and act 50% faster."
+  },
+  "top": {
+    "ward": "Its thump drags enemies in from far away.",
+    "breaker": "Shakes the ground and stuns everyone around.",
+    "torch": "Leaves burning ground wherever it dances.",
+    "bow": "Long arrows that pass through whole crowds.",
+    "lobber": "Its skulls set the ground on fire.",
+    "chill": "Her flowers burst and freeze groups.",
+    "mender": "Also brings back fallen dancers at once.",
+    "caller": "Raises one bone giant instead of rattlers."
+  },
+  "synergy": {
+    "spirit": "Slain enemies have a {v} chance to get up and dance as a rattler on your side."
+  },
+  "run": {
+    "floor": "{name} {n}/{max}",
+    "health": "Fiddler's health",
+    "squad": "Dancers {n}/{max}",
+    "nRecruit": "{name} climbs out and joins the dance",
+    "nWave": "The living are coming for you",
+    "nBoss": "{name} wakes",
+    "nMerge": "Three share their bones: {name}, tier {tier}",
+    "leave": "Through the gate",
+    "leaveNote": "No way back. You keep your dancers, gold and loot."
+  },
+  "perks": { "go": "Enter the churchyard" },
+  "shrine": { "title": "The shrine offers a deal" },
+  "end": { "won": "The bell is silent. The dance goes on.", "lost": "The music stops" }
+}

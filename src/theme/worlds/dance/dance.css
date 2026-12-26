@@ -1,0 +1,40 @@
+@font-face { font-family: 'Pirata One'; src: url('./fonts/pirata-one-latin-400-normal.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Alegreya Sans'; src: url('./fonts/alegreya-sans-latin-400-normal.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Alegreya Sans'; font-weight: 700; src: url('./fonts/alegreya-sans-latin-700-normal.woff2') format('woff2'); font-display: swap; }
+
+[data-world='dance'] { --print: 0.125rem solid var(--c-uiText); }
+[data-world='dance'] #ui { font: 0.9375rem/1.35 'Alegreya Sans', system-ui, sans-serif; }
+[data-world='dance'] #ui button { border-radius: 0; border: 0.09rem solid var(--c-uiMuted); }
+[data-world='dance'] #ui button.primary, [data-world='dance'] #ui button[aria-pressed='true'] { color: #14100f; border-color: var(--c-uiAccent); font-weight: 700; }
+[data-world='dance'] #ui .panel { border-radius: 0; border: var(--print); background: var(--c-uiPanel); }
+[data-world='dance'] #ui :is(h1, .floor-name, .boss > span, .toast, .gold, .tune strong, .card > strong, .choice > strong, .perk > strong) { font-family: 'Pirata One', serif; font-weight: 400; letter-spacing: 0.01em; }
+[data-world='dance'] #ui h1 { font-size: 3.4rem; }
+[data-world='dance'] #ui .floor-name { font-size: 1.3rem; line-height: 1; white-space: nowrap; }
+[data-world='dance'] #ui .boss > span { font-size: 1.7rem; text-shadow: 0 0 0.4rem #000, 0 0 0.2rem #000; }
+[data-world='dance'] #ui .toast { font-size: 1.45rem; }
+[data-world='dance'] #ui .gold { font-size: 1.45rem; }
+[data-world='dance'] #ui :is(.card, .choice, .perk) > strong { font-size: 1.15rem; line-height: 1.05; }
+[data-world='dance'] #ui :is(.choice, .perk) > strong { font-size: 1.5rem; }
+[data-world='dance'] #ui :is(.bar, .slot, .tip, .synergy, .minimap) { border-radius: 0; }
+[data-world='dance'] #ui .bar { box-shadow: 0 0 0 0.09rem var(--c-uiText); }
+[data-world='dance'] #ui .bar span { text-shadow: 0 0 0.2rem #000, 0 0 0.2rem #000; }
+[data-world='dance'] #ui .hp-bar i { background: #c4301f; }
+[data-world='dance'] #ui .danger-bar i { background: repeating-linear-gradient(115deg, #a89b80 0 0.12rem, #3a302a 0.12rem 0.32rem); }
+[data-world='dance'] #ui .tip { border: 0.09rem solid var(--c-uiText); }
+[data-world='dance'] #ui .minimap { border: var(--print); background: var(--c-uiPanel); }
+[data-world='dance'] #ui .synergy { background: rgb(20 16 15 / 0.88); }
+[data-world='dance'] #ui .member, [data-world='dance'] #ui .slot.filled { background: #1d1714; border: 0.06rem solid #5b5143; }
+[data-world='dance'] #ui :is(.member[aria-pressed='true'], .perk[aria-pressed='true']) { color: var(--c-uiText); border-color: var(--c-uiAccent); font-weight: 400; }
+[data-world='dance'] #ui .card { height: 7.2rem; padding-top: 0.15rem; }
+[data-world='dance'] #ui .card .icon { width: 3rem; height: 3rem; }
+[data-world='dance'] #ui .member .icon { width: 2rem; height: 2rem; }
+[data-world='dance'] #ui .choice img { width: 5.6rem; height: 5.6rem; }
+[data-world='dance'] #ui .choice, [data-world='dance'] #ui .perk { border: var(--print); }
+[data-world='dance'] #ui .choice:hover { border-color: var(--c-uiAccent); }
+/* night closes in at the edges of the screen */
+[data-world='dance'] .run::before { content: ''; position: fixed; inset: 0; background: radial-gradient(ellipse at 50% 46%, transparent 42%, rgb(8 6 5 / 0.72) 100%); }
+[data-world='dance'] .screen.title { background: linear-gradient(90deg, rgb(13 10 9 / 0.94) 0 27rem, transparent 46rem), var(--title-art) 30% 50% / cover, var(--c-background); align-items: flex-start; padding-left: 3rem; }
+[data-world='dance'] #ui .screen.title h1 { font-size: 6rem; line-height: 0.86; width: 24rem; }
+[data-world='dance'] .screen.title .tag { font-size: 1.25rem; width: 23rem; }
+[data-world='dance'] .screen.title ul { width: 23rem; font-size: 1.0625rem; line-height: 1.35; padding: 0 0 0 1.1rem; }
+[data-world='dance'] .screen.title li { margin-bottom: 0.45rem; }

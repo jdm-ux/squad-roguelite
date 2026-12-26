@@ -145,6 +145,10 @@ export class World {
   formationRadius = 0;
   /** Minions fight within this distance of the hero. */
   leash = 0;
+  /** Set by the tune being played: reach, spacing and walking speed of minions. */
+  leashScale = 1;
+  spacingScale = 1;
+  paceScale = 1;
   allyCount = 0;
   enemyCount = 0;
 

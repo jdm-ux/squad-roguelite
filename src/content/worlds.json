@@ -1,0 +1,79 @@
+[
+ {
+  "id": "plain",
+  "dungeon": "halls",
+  "enemyPower": 1
+ },
+ {
+  "id": "dance",
+  "dungeon": "halls",
+  "enemyPower": 1.15,
+  "tunes": {
+   "switchSeconds": 1.2,
+   "list": [
+    {
+     "id": "march",
+     "leash": 0.62,
+     "spacing": 0.82,
+     "speed": 1,
+     "recover": 1,
+     "effects": [
+      {
+       "kind": "armor",
+       "who": "all",
+       "value": 0.3
+      },
+      {
+       "kind": "armor",
+       "who": "hero",
+       "value": 0.5
+      },
+      {
+       "kind": "power",
+       "who": "all",
+       "value": -0.4
+      }
+     ]
+    },
+    {
+     "id": "reel",
+     "leash": 1.2,
+     "spacing": 1.15,
+     "speed": 1.25,
+     "recover": 1,
+     "effects": [
+      {
+       "kind": "haste",
+       "who": "all",
+       "value": 0.4
+      },
+      {
+       "kind": "armor",
+       "who": "all",
+       "value": -0.25
+      },
+      {
+       "kind": "armor",
+       "who": "hero",
+       "value": -0.25
+      }
+     ]
+    },
+    {
+     "id": "lament",
+     "leash": 0.8,
+     "spacing": 1,
+     "speed": 1,
+     "recover": 7,
+     "effects": [
+      {
+       "kind": "power",
+       "who": "all",
+       "value": -0.35
+      }
+     ]
+    }
+   ]
+  }
+ }
+]
