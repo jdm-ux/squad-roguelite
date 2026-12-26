@@ -7,6 +7,7 @@ import { artKey } from './art';
 import { BAYER, paintDeck } from './floors/deck';
 import { paintChurchyard } from './floors/churchyard';
 import { paintPlain, type Point } from './floors/plain';
+import { paintStreet } from './floors/street';
 import { ATLAS, PX_SIZE, SHAPE_RADIUS, TURNS } from './shapes';
 
 type Img = Phaser.GameObjects.Image;
@@ -30,6 +31,9 @@ const CHUNK = 1152;
 /** The darkness of pixel worlds, in art pixels: large enough for a wide screen zoomed out. */
 const GLOOM = { key: 'gloom', w: 960, h: 480, clear: 74, full: 185, dark: 0.6 };
 const HERO_DEPTH = 1e6;
+const FLOORS = { plain: paintPlain, churchyard: paintChurchyard, deck: paintDeck, street: paintStreet };
+/** Seconds the called cab is in sight before it stands there, and from how far it comes. */
+const CAB_SECONDS = 0.4, CAB_FROM = 800;
 /** Rings lie on the ground when figures stand upright. */
 const FLAT = 0.6;
 
@@ -47,6 +51,13 @@ export class WorldView {
   /** World pixels per art pixel, or 0. Everything is then placed on that grid. */
   private pixel = 0;
   private readonly gloom: Img;
+  /** The called cab, where there is one: where it stops, and the ticks of the call and of its arrival. */
+  ride: { x: number; y: number; from: number; at: number } | null = null;
+  private readonly cab: Img;
+  /** The cab that dropped the squad off drives on. */
+  private dropOff: { x: number; y: number; age: number } | null = null;
+  private readonly rain: Phaser.GameObjects.TileSprite;
+  private wordAt = 0;
   private readonly lines: Phaser.GameObjects.Graphics;
   private reaches: { x: number; y: number; x2: number; y2: number; age: number; grab: boolean; img: Img | null }[] = [];
   private source: Thing[] = [];
@@ -92,6 +103,9 @@ export class WorldView {
     this.heroRing = scene.add.image(0, 0, ATLAS, 'ring').setAlpha(0.8);
     this.unitLayer = scene.add.layer();
     this.gloom = scene.add.image(0, 0, ATLAS, 'px').setVisible(false);
+    this.cab = scene.make.image({ key: ATLAS, frame: 'px' }, false).setVisible(false);
+    this.unitLayer.add(this.cab);
+    this.rain = scene.add.tileSprite(0, 0, 2600, 1700, rainTexture(scene)).setVisible(false).setAlpha(0.4);
     this.lines = scene.add.graphics();
     this.barLayer = scene.add.layer();
     this.shotLayer = scene.add.layer();
@@ -105,6 +119,10 @@ export class WorldView {
     this.pixel = theme.pixel ?? 0;
     if (this.pixel) this.makeGloom();
     this.gloom.setVisible(this.pixel > 0);
+    this.rain.setVisible(!!theme.rain);
+    this.ride = null;
+    this.cab.setVisible(false);
+    this.dropOff = theme.walks && things.length ? { x: world.heroX, y: world.heroY, age: 0 } : null;
     for (const r of this.reaches) r.img?.destroy();
     this.reaches = [];
     this.rings = [];
@@ -147,7 +165,7 @@ export class WorldView {
       return { thing, img: img.setVisible(true) };
     });
     this.source = things;
-    this.drawFloor(centers, theme.floor === 'deck' ? paintDeck : theme.floor === 'churchyard' ? paintChurchyard : paintPlain, this.pixel ? 1 / this.pixel : this.art ? 1.5 : 1);
+    this.drawFloor(centers, FLOORS[theme.floor ?? 'plain'], this.pixel ? 1 / this.pixel : this.art ? 1.5 : 1);
   }
 
   /** The tune whose beat the squad dances to. */
@@ -176,7 +194,7 @@ export class WorldView {
         case Ev.Nova: this.addFx('ring', x, y, this.looks[w.evDef[i]!]!.tint, s * 0.3, s, 0.9, 0.25); break;
         case Ev.Taunt: this.addFx('ring', x, y, hex(colors.taunt), s, s * 0.25, 0.7, 0.35); break;
         case Ev.Summon: this.addFx('glow', x, y, this.looks[w.evDef[i]!]!.tint, s * 3, s, 0.9, 0.3); break;
-        case Ev.Blast: this.addFx('glow', x, y, hex(colors.blast), s * 0.5, s * 1.25, 0.75, 0.25); this.addFx('ring', x, y, hex(colors.blast), s * 0.4, s, 0.8, 0.25); break;
+        case Ev.Blast: this.addFx('glow', x, y, hex(colors.blast), s * 0.5, s * 1.25, 0.75, 0.25); this.addFx('ring', x, y, hex(colors.blast), s * 0.4, s, 0.8, 0.25); this.shout(x, y, size); break;
         case Ev.Gold: this.addFx('coins', x, y, hex(colors.gold), 0.28, 0.2, 1, 0.6, 0, true); break;
         case Ev.Leap: this.addFx('glow', x, y, this.looks[w.evDef[i]!]!.tint, s * 2, s * 0.5, 0.8, 0.3); break;
         case Ev.Shield: this.addFx('ring', x, y, hex(colors.shield), s * 0.3, s, 0.7, 0.35); break;
@@ -201,6 +219,11 @@ export class WorldView {
     this.drawUnits(alpha);
     this.drawShots(alpha);
     this.drawFx(dt, alpha);
+    this.drawCab(alpha, dt);
+    if (this.rain.visible) {
+      const h = this.heroPosition(alpha);
+      this.rain.setPosition(h.x, h.y).setTilePosition(h.x + this.time * 160, h.y - this.time * 900);
+    }
     this.drawReaches(dt);
     if (this.pixel) {
       const h = this.heroPosition(alpha);
@@ -428,6 +451,24 @@ export class WorldView {
       g.fillStyle(hex(colors.zone), 0.2 * fade).fillCircle(z.x, z.y, z.radius);
       g.fillStyle(hex(colors.zone), 0.16 * fade).fillCircle(z.x, z.y, z.radius * (0.6 + 0.1 * Math.sin(this.time * 9 + z.x)));
     }
+    if (this.ride && w.tick < this.ride.at) {
+      // stay in the ring: this is where the cab will stop
+      const { x, y, from, at } = this.ride;
+      const k = Math.min(1, (w.tick - from + alpha) / (at - from));
+      g.fillStyle(hex(colors.exit), 0.12).fillEllipse(x, y + 8, 220, 154);
+      g.fillStyle(hex(colors.exit), 0.35).fillEllipse(x, y + 8, 92 * k, 64 * k);
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2 + this.time * 0.8;
+        g.lineStyle(5, hex(i % 2 ? colors.exit : colors.barBack), 1).beginPath();
+        for (let j = 0; j <= 3; j++) {
+          const b = a + (j / 3) * (Math.PI / 8);
+          const px = x + Math.cos(b) * 52, py = y + 8 + Math.sin(b) * 36;
+          if (j) g.lineTo(px, py);
+          else g.moveTo(px, py);
+        }
+        g.strokePath();
+      }
+    }
     for (const h of w.hazards) {
       if (!h.warn) continue;
       const k = Math.min(1, (w.tick - h.from + alpha) / (h.at - h.from));
@@ -435,10 +476,10 @@ export class WorldView {
       g.fillStyle(hex(colors.danger), 0.3).fillCircle(h.x, h.y, h.radius * k);
       g.lineStyle(2, hex(colors.danger), 0.9).strokeCircle(h.x, h.y, h.radius);
     }
-    while (this.things.length < this.source.length) this.things.push(this.addPart(this.source[this.things.length]!));
+    while (this.things.length < this.source.length) this.things.push(this.addThing(this.source[this.things.length]!));
     for (const { thing, img } of this.things) {
       if (thing.kind === 'part') img.y = this.snap(thing.y + 8 + Math.sin(this.time * 4 + thing.x) * 4);
-      img.visible = !thing.used;
+      img.visible = !thing.used && !(thing.kind === 'exit' && this.ride);
       if (thing.used || this.art) continue;
       const pulse = 1 + Math.sin(this.time * 3) * 0.06;
       if (thing.kind === 'exit') {
@@ -505,9 +546,9 @@ export class WorldView {
       if (w.tick >= w.stunUntil[e]! && w.awake[e]) step = Math.floor(this.time * (moving ? (boss ? 3 : 7) : ally ? 1.6 : 1) + e * 0.37) & 1;
     } else if (w.tick >= w.stunUntil[e]! && w.awake[e]) {
       // the dead dance all the time; the living only walk
-      const beat = ally ? this.beat : moving ? this.time * (boss ? 2.4 : 5) + e * 0.37 : 0;
+      const beat = ally && !worldTheme().walks ? this.beat : moving ? this.time * (boss ? 2.4 : 5) + e * 0.37 : 0;
       const k = beat % 1;
-      step = (Math.floor(beat) + (ally ? e : 0)) & 1;
+      step = (Math.floor(beat) + (ally && !(worldTheme().walks && !moving) ? e : 0)) & 1;
       hop = 4 * k * (1 - k) * (boss ? 9 : ally && !moving ? 4 : 6);
     }
     if (step !== this.step[e]) {
@@ -553,6 +594,48 @@ export class WorldView {
       img.alpha = body.alpha;
       img.visible = true;
     }
+  }
+
+  /** A word in a splash, for the big hits only and one at a time. */
+  private shout(x: number, y: number, size: number): void {
+    const { words } = worldTheme();
+    if (!words || size < 50 || this.time < this.wordAt) return;
+    this.wordAt = this.time + 0.45;
+    const big = size > 100 ? 1.6 : 1;
+    this.addFx(words[Math.floor(this.time * 7919) % words.length]!, x, y - 34, 0xffffff, 0.8 * big, 1.05 * big, 1, 0.6 * big, 12);
+  }
+
+  private drawCab(alpha: number, dt: number): void {
+    const { ride, cab, dropOff } = this;
+    if (!ride && !dropOff) return void cab.setVisible(false);
+    let x = 0, y = 0;
+    if (ride) {
+      const left = (ride.at - this.world.tick - alpha) / 30;
+      cab.setVisible(left < CAB_SECONDS);
+      x = ride.x - CAB_FROM * Math.max(0, left / CAB_SECONDS);
+      y = ride.y;
+      if (left < 0) y += Math.sin(Math.min(1, -left * 5) * Math.PI) * -7; // it bounces on its springs
+    } else if (dropOff) {
+      dropOff.age += dt;
+      x = dropOff.x - 40 + dropOff.age ** 2 * 620;
+      y = dropOff.y - 26;
+      cab.setVisible(true);
+      if (dropOff.age > 1.7) {
+        this.dropOff = null;
+        return void cab.setVisible(false);
+      }
+    }
+    const f = artOf('exit')!;
+    if (cab.frame.name !== 'exit' || cab.texture.key !== artKey()) cab.setTexture(artKey(), 'exit').setScale((spriteFor('exit').height ?? 60) / 100 / f.k);
+    cab.setPosition(x, y + 22).setDepth(y + 6);
+  }
+
+  private addThing(thing: Thing): { thing: Thing; img: Img } {
+    if (thing.kind === 'part') return this.addPart(thing);
+    const img = this.make(this.unitLayer);
+    if (this.art) img.setTexture(artKey(), thing.kind).setScale((spriteFor(thing.kind).height ?? 60) / 100 / artOf(thing.kind)!.k);
+    else img.setFrame(spriteFor(thing.kind).shape).setTint(hex(spriteFor(thing.kind).color));
+    return { thing, img: img.setPosition(thing.x, thing.y).setDepth(thing.y + 4) };
   }
 
   private addPart(thing: Thing): { thing: Thing; img: Img } {
@@ -639,6 +722,28 @@ export class WorldView {
     layer.add(img);
     return img;
   }
+}
+
+/** Slanting streaks that repeat without a seam. */
+function rainTexture(scene: Phaser.Scene): string {
+  const key = 'rain', size = 512;
+  if (scene.textures.exists(key)) return key;
+  const tex = scene.textures.createCanvas(key, size, size)!;
+  const g = tex.getContext();
+  g.strokeStyle = '#aebcff';
+  for (let i = 0; i < 46; i++) {
+    const x = (i * 197.3) % size, y = (i * 331.7) % size, n = 26 + ((i * 53) % 38);
+    g.globalAlpha = 0.35 + ((i * 29) % 50) / 100;
+    g.lineWidth = 1 + (i % 3) * 0.4;
+    g.beginPath();
+    for (const dx of [-size, 0, size]) for (const dy of [-size, 0, size]) {
+      g.moveTo(x + dx, y + dy);
+      g.lineTo(x + dx - n * 0.18, y + dy + n);
+    }
+    g.stroke();
+  }
+  tex.refresh();
+  return key;
 }
 
 /** Mix two 0xRRGGBB colors; k = 0 gives a, 1 gives b. */

@@ -11,7 +11,7 @@ export interface FloorJson {
 }
 export interface DungeonJson {
   id: string; boss: string; layout: LayoutJson; floors: FloorJson[];
-  danger: { seconds: number; statStep: number; waveEvery: number; waveBudget: number; waveBudgetStep: number; waveGold: number };
+  danger: { seconds: number; statStep: number; waveEvery: number; waveBudget: number; waveBudgetStep: number; waveGold: number; /** Seconds by which each wave follows sooner than the last, down to `waveMin`. */ waveSooner?: number; waveMin?: number };
 }
 
 export interface Room {

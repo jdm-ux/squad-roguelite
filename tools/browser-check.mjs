@@ -25,7 +25,7 @@ const check = (name, ok, detail = '') => {
   if (!ok) problems.push(name);
 };
 
-const WORLD_NAMES = { salvage: 'Cold Salvage', dance: 'The Long Dance', plain: 'Plain shapes' };
+const WORLD_NAMES = { fare: 'Dead Fare', salvage: 'Cold Salvage', dance: 'The Long Dance', plain: 'Plain shapes, for testing' };
 
 async function open(options, start = 'Crowd test', world = 'dance') {
   const page = await browser.newPage(options);
@@ -47,7 +47,7 @@ async function open(options, start = 'Crowd test', world = 'dance') {
     await page.screenshot({ path: 'artifacts/perks.png' });
     await page.getByRole('button', { name: 'Enter the churchyard' }).click();
   }
-  if (start === 'Dock') return { page };
+  if (start === 'Dock' || start === 'Start the shift') return { page };
   await page.waitForFunction(() => globalThis.squadGame.scene.getScene('battle').sandbox || globalThis.squadGame.scene.getScene('run').run);
   await page.waitForTimeout(500);
   const state = () => page.evaluate(() => {
@@ -189,7 +189,8 @@ async function run() {
   await page.screenshot({ path: 'artifacts/lost.png' });
   await click('Title screen');
   check('back to the title', await page.getByRole('button', { name: 'Strike up' }).isVisible());
-  await click('Plain shapes');
+  await click('Back to the cab');
+  await click('Plain shapes, for testing');
   await click('Start run');
   await click('Enter the dungeon');
   await wait(800);
@@ -248,7 +249,7 @@ async function weld() {
   await get('(run, w) => { const e = globalThis.carrier; w.kill(e); }');
   await wait(300);
   await page.screenshot({ path: 'artifacts/salvage-part.png' });
-  await get("(run, w) => { const t = run.things.find((x) => x.kind === 'part'); w.x[w.hero] = w.px[w.hero] = t.x; w.y[w.hero] = w.py[w.hero] = t.y; }");
+  await get("(run, w) => { const t = run.things.find((x) => x.kind === 'part' && !x.used); if (!t) return; /* a claw carrier may have dragged the hero onto it */ w.x[w.hero] = w.px[w.hero] = t.x; w.y[w.hero] = w.py[w.hero] = t.y; }");
   await page.locator('.tunes.welding .tune').first().waitFor();
   check('a picked-up part offers three machines', (await page.locator('.tune').count()) === 3);
   await page.locator('.shop .card').nth(1).hover();
@@ -278,9 +279,54 @@ async function weld() {
   await page.close();
 }
 
-await Promise.all([run(), play(), resize(), weld()]);
-await stress('dance'); // alone, so the timing means something
-await stress('salvage');
+/** The cab between worlds, then Dead Fare: call the cab, get in, be paid. */
+async function drive() {
+  const page0 = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+  await page0.goto('http://localhost:4179/');
+  await page0.waitForTimeout(900);
+  await page0.screenshot({ path: 'artifacts/hub.png' });
+  check('the cab offers three worlds and names two closed ones', (await page0.locator('button.stop').count()) === 3 && (await page0.locator('.stop.closed').count()) === 2);
+  await page0.close();
+  const { page } = await open({ viewport: { width: 1366, height: 768 } }, 'Start the shift', 'fare');
+  await page.screenshot({ path: 'artifacts/fare-perks.png' });
+  await page.locator('.perk').nth(3).click();
+  await page.locator('.perk').nth(8).click();
+  await page.getByRole('button', { name: 'Hit the street' }).click();
+  await page.waitForFunction(() => globalThis.squadGame.scene.getScene('run').run);
+  const get = (fn) => page.evaluate(`(() => { const run = squadGame.scene.getScene('run').run; const w = run.world; return (${fn})(run, w); })()`);
+  const wait = (ms) => page.waitForTimeout(ms);
+  await get("(run, w) => { w.heroSafe = true; run.fare = 40; for (const u of ['guard', 'guard', 'guard', 'mender', 'caller', 'lobber']) run.addMember(u); }");
+  await wait(500);
+  check('the meter shows the fare', /40 gold/.test(await page.locator('.fare strong').innerText()));
+  await page.keyboard.press('Space');
+  await wait(1500);
+  check('Space calls the cab', await get('(run) => run.cab !== null && run.floorIndex === 0'));
+  check('and the bar counts down', /Hold this spot/.test(await page.locator('.coming').innerText()));
+  await page.screenshot({ path: 'artifacts/fare-call.png' });
+  await page.waitForFunction(() => globalThis.squadGame.scene.getScene('run').run.floorIndex === 1, null, { timeout: 30000 });
+  check('getting in pays the fare', await get('(run) => run.stats.fares >= 40 && run.fare < 40 && run.gold >= 40'));
+  await wait(700);
+  await page.screenshot({ path: 'artifacts/fare-next.png' });
+  await get('(run, w) => { run.enterFloor(3); run.world.heroSafe = true; }');
+  await wait(400);
+  check('no cab on the boss street', (await page.locator('.tunes button').count()) === 0 && await get('(run) => { run.leave(); return run.cab === null; }'));
+  await get('(run, w) => { const r = run.plan.exit; w.x[w.hero] = w.px[w.hero] = r.x - 170; w.y[w.hero] = w.py[w.hero] = r.y; }');
+  await page.locator('.boss').waitFor({ state: 'visible' });
+  await wait(4000);
+  await page.screenshot({ path: 'artifacts/fare-boss.png' });
+  await get('(run, w) => w.kill(run.boss)');
+  await page.locator('.end.won').waitFor();
+  await page.screenshot({ path: 'artifacts/fare-won.png' });
+  await page.close();
+}
+
+// npm run check:browser -- play | speed runs one half
+const only = process.argv[2];
+if (only !== 'speed') {
+  await Promise.all([run(), play(), resize()]);
+  await Promise.all([weld(), drive()]);
+}
+if (only !== 'play') for (const world of ['dance', 'salvage', 'fare']) await stress(world); // one by one, so the timing means something
 
 await browser.close();
 await new Promise((r) => server.httpServer.close(r));

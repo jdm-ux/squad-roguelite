@@ -1,12 +1,12 @@
 import Phaser from 'phaser';
 import { BattleScene } from './scenes/battle';
 import { RunScene } from './scenes/runScene';
-import { colors, useWorld } from './theme';
+import { colors, HUB, useWorld } from './theme';
 import { fitScreen, screenSize } from './render/screen';
 import { initUi } from './ui/dom';
 import './ui/ui.css';
 
-useWorld('salvage');
+useWorld(HUB);
 initUi();
 
 const first = screenSize();

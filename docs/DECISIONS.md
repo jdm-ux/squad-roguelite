@@ -64,3 +64,14 @@
 - Real low resolution: the game is drawn small and enlarged by whole pixels, so nothing is blurry or uneven. The wheel zooms in whole steps.
 - Machines stand 30% farther apart, because their figures are wide.
 - The title page opens on Cold Salvage; the other worlds are one click away.
+
+## Dead Fare and the cab
+- **The meter:** every kill pays its normal gold at once and adds more to the meter, times a rate that rises with danger. The meter is paid when you drive off, or when the boss falls. Die and it is lost.
+- **The cab** can be called from anywhere with Space. It takes 4 seconds, stops exactly where you called it and hits whatever stands there. It then waits, and touching it drives off.
+- Staying gets deadly: repo men come sooner and in larger numbers each time and grow stronger faster than elsewhere. A bot that clears each street and goes wins most; one that leaves at once is too poor, one that camps gets rich and usually dies.
+- No cab on the last street: the Landlord has to be beaten.
+- Streets are wider and loop more than dungeon corridors, so there is a way out when a wave comes.
+- Two passengers show behind a tier 2 figure in blue; at tier 3 they become a legend with a crown and a splash.
+- Yours are rimmed blue, hell's pink with horns, and the driver is the only one all in yellow.
+- Printed light on the ground is dimmer than in the concept picture, so the crowd stands out. Big hits shout a word, one at a time.
+- **The hub:** the game opens in the cab. The two unbuilt worlds are shown as closed roads. The plain shapes stay as a small button for testing.

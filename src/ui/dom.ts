@@ -33,6 +33,7 @@ export function dressUi(): void {
   for (const [k, v] of Object.entries(colors)) root.style.setProperty(`--c-${k}`, v);
   root.dataset.world = world().id;
   root.style.setProperty('--title-art', world().art ? `url("${new URL(world().art!.title, document.baseURI).href}")` : 'none');
+  root.style.setProperty('--hub-art', world().art?.hub ? `url("${new URL(world().art!.hub!, document.baseURI).href}")` : 'none');
   document.title = t('title.game');
 }
 

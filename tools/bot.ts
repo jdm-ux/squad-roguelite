@@ -13,7 +13,7 @@ export class Bot {
   private goal: { x: number; y: number } | null = null;
   private readonly rng: Rng;
 
-  constructor(private readonly run: Run, private readonly opts: { /** Only buys these. */ only?: string[]; /** Leaves once danger reaches this. */ patience?: number; /** Prefers units of these synergies. */ focus?: string[]; /** Plays only this tune. */ tune?: string; /** What to do with parts; by default the first suggestion. */ weld?: 'never' | 'random' } = {}) {
+  constructor(private readonly run: Run, private readonly opts: { /** Only buys these. */ only?: string[]; /** Leaves once danger reaches this. */ patience?: number; /** Where there is a meter: stays until then, even with every room cleared. */ linger?: boolean; /** Prefers units of these synergies. */ focus?: string[]; /** Plays only this tune. */ tune?: string; /** What to do with parts; by default the first suggestion. */ weld?: 'never' | 'random' } = {}) {
     this.rng = new Rng(`${run.seed}/bot`);
   }
 
@@ -91,6 +91,8 @@ export class Bot {
   private think(): void {
     const { run } = this;
     const w = run.world;
+    // drive off when the street gets too hot, or there is nothing left to see
+    if (run.setting.meter && run.canCall && run.danger >= (this.opts.patience ?? 6)) run.leave();
     if (this.floor !== run.floorIndex) {
       this.floor = run.floorIndex;
       this.visited = new Set([run.plan.start.index]);
@@ -109,6 +111,7 @@ export class Bot {
       const d = Math.hypot(dx, dy) - w.radius[e]!;
       if (d < near) { near = d; nx = dx; ny = dy; }
     }
+    if (run.cab && (run.cabWait > 0 || near > 60)) return this.near(run.cab, run.cabWait > 0 ? 20 : 0);
     if (near < 95) return this.head(nx, ny);
     if (near < 260) return;
     // let most of the squad recover before opening the next room
@@ -121,19 +124,25 @@ export class Bot {
     let options: { x: number; y: number }[] = [];
     if (!impatient) {
       options = [
-        ...rooms.filter((r) => r !== exit && !this.visited.has(r.index)),
+        ...rooms.filter((r) => (r !== exit || (run.setting.meter && !run.lastFloor)) && !this.visited.has(r.index)),
         ...run.things.filter((t: Thing) => !t.used && t.kind !== 'exit'),
       ];
     }
     if (!options.length) {
+      if (this.opts.linger && run.setting.meter && !run.lastFloor) return;
       if (run.leave()) return;
-      options = [exit];
+      options = run.setting.meter && !run.lastFloor ? [run.plan.start] : [exit];
     }
     if (!this.goal || !options.includes(this.goal)) this.goal = options.reduce((a, b) => (w.flow.distanceAt(a.x, a.y) <= w.flow.distanceAt(b.x, b.y) ? a : b));
     this.path!.aimAt(this.goal.x, this.goal.y);
     this.path!.direction(w.heroX, w.heroY);
     if (this.path!.dx || this.path!.dy) this.head(this.path!.dx, this.path!.dy);
     else this.head(this.goal.x - w.heroX, this.goal.y - w.heroY);
+  }
+
+  private near(p: { x: number; y: number }, enough: number): void {
+    const dx = p.x - this.run.world.heroX, dy = p.y - this.run.world.heroY;
+    if (Math.hypot(dx, dy) > enough) this.head(dx, dy);
   }
 
   private head(dx: number, dy: number): void {

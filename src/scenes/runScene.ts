@@ -9,7 +9,7 @@ import { buildShapeAtlas } from '../render/shapes';
 import { loadArt } from '../render/art';
 import { aim, fitScreen } from '../render/screen';
 import { WorldView } from '../render/worldView';
-import { colors, useWorld, world } from '../theme';
+import { colors, HUB, useWorld, world } from '../theme';
 import { dressUi } from '../ui/dom';
 import { RunHud } from '../ui/runHud';
 import { Screens } from '../ui/screens';
@@ -52,7 +52,19 @@ export class RunScene extends Phaser.Scene {
     const onHidden = () => this.setPaused(true);
     this.game.events.on(Phaser.Core.Events.HIDDEN, onHidden);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off(Phaser.Core.Events.HIDDEN, onHidden));
-    loadArt(this, () => this.showTitle());
+    this.showHub();
+  }
+
+  /** The cab: choose where to go. */
+  private showHub(): void {
+    this.run = null;
+    this.hud = null;
+    this.shownWorld = null;
+    this.hudRoot.replaceChildren();
+    useWorld(HUB);
+    dressUi();
+    fitScreen(this.game);
+    this.screens.hub((id) => this.changeWorld(id));
   }
 
   private changeWorld(id: string): void {
@@ -71,7 +83,7 @@ export class RunScene extends Phaser.Scene {
     this.screens.title((seed) => this.choosePerks(seed), () => {
       this.screens.close();
       this.scene.start('battle');
-    }, (id) => this.changeWorld(id));
+    }, () => this.showHub());
   }
 
   private choosePerks(seed: string): void {
@@ -154,6 +166,7 @@ export class RunScene extends Phaser.Scene {
     run.world.clearEvents();
 
     this.view.setTune(run.tunes[run.tune]?.id ?? '');
+    this.view.ride = run.cab;
     this.view.draw(this.accumulator / DT, dt);
     this.moveCamera(real);
     if (now >= this.hudAt) {

@@ -2,7 +2,7 @@ import type { Run } from '../core/run';
 import { perkList, rules } from '../core/run';
 import { TICK_RATE } from '../core/constants';
 import { iconUrl } from '../render/shapes';
-import { aboutOf, howToPlay, nameOf, t, world, worldThemes } from '../theme';
+import { aboutOf, howToPlay, nameOf, t, worldThemes } from '../theme';
 import { button, el } from './dom';
 
 /** Full-screen menus. Only one is open at a time. */
@@ -23,17 +23,30 @@ export class Screens {
     this.root.append(this.open);
   }
 
-  title(onStart: (seed: string) => void, onCrowd: () => void, onWorld: (id: string) => void): void {
+  /** The driver's seat: every world is a place to drive to. */
+  hub(onWorld: (id: string) => void): void {
+    const card = (name: string, note: string, art?: string) => {
+      const face = el('span', { className: 'view' });
+      if (art) face.style.backgroundImage = `url("${new URL(art, document.baseURI).href}")`;
+      return [face, el('strong', {}, name), el('span', {}, note)];
+    };
+    const open = worldThemes.filter((w) => w.art).map((w) => {
+      const b = button('', () => onWorld(w.id), 'stop');
+      b.ariaLabel = t(`title.${w.id}`);
+      b.append(...card(t(`title.${w.id}`), t(`hub.${w.id}`), w.art!.title));
+      return b;
+    });
+    const closed = ['fever', 'window'].map((id) => el('div', { className: 'stop closed' }, ...card(t(`hub.${id}`), t('hub.closed'))));
+    this.show('hub', el('h1', {}, t('hub.title')), el('div', { className: 'stops' }, ...open, ...closed), button(t('hub.plain'), () => onWorld('plain'), 'quiet'));
+  }
+
+  title(onStart: (seed: string) => void, onCrowd: () => void, onHub: () => void): void {
     const seed = el('input', { type: 'text', id: 'seed', maxLength: 24, placeholder: t('title.seed'), ariaLabel: t('title.seed'), autocomplete: 'off', spellcheck: false });
     this.show('title', el('h1', {}, t('title.game')), el('p', { className: 'tag' }, t('title.tag')),
       el('ul', {}, ...howToPlay().map((line) => el('li', {}, line))),
       button(t('title.start'), () => onStart(seed.value.trim()), 'primary big'),
       el('div', { className: 'row-line' }, seed, button(t('title.crowd'), onCrowd)),
-      el('div', { className: 'row-line worlds' }, el('span', {}, t('title.world')), ...worldThemes.map((w) => {
-        const b = button(t(`title.${w.id}`), () => onWorld(w.id));
-        b.ariaPressed = String(w.id === world().id);
-        return b;
-      })));
+      button(t('title.toHub'), onHub));
   }
 
   /** Pick perks, then go. `last` keeps the previous choice, so replaying is quick. */
@@ -91,7 +104,7 @@ export class Screens {
     const stats: [string, string | number][] = [
       [t('end.time'), `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`],
       [t('end.floor'), `${run.floorIndex + 1} / ${run.dungeon.floors.length}`],
-      [t('end.kills'), run.stats.kills], [t('end.gold'), run.stats.gold], [t('end.merges'), run.stats.merges], [t('end.seed'), run.seed],
+      [t('end.kills'), run.stats.kills], [t('end.gold'), run.stats.gold], [t('end.merges'), run.stats.merges], ...(run.setting.meter ? [[t('end.fares'), run.stats.fares] as [string, number]] : []), [t('end.seed'), run.seed],
     ];
     const strip = (ids: [string, number][]) => el('div', { className: 'strip' }, ...ids.map(([id, tier]) => {
       const box = el('span', { className: 'member', title: nameOf(id) }, el('img', { src: iconUrl(id), alt: nameOf(id), className: 'icon' }));

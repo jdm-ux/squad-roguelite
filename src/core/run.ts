@@ -53,6 +53,8 @@ export type Notice =
   | { kind: 'gold'; amount: number }
   | { kind: 'part'; id: string }
   | { kind: 'weld'; id: string; unit: string }
+  | { kind: 'cab' }
+  | { kind: 'fare'; amount: number }
   | { kind: 'wave' }
   | { kind: 'boss' }
   | { kind: 'floor' };
@@ -99,12 +101,17 @@ export class Run {
   /** Parts carried along and not welded to anything yet. The first one is on offer. */
   hold: PartDef[] = [];
 
+  /** Money on the meter, paid out on driving off. */
+  fare = 0;
+  /** Where the called cab stops, and the floor tick at which it does. */
+  cab: { x: number; y: number; from: number; at: number } | null = null;
+
   notices: Notice[] = [];
   boss = -1;
   bossGen = 0;
   bossAwake = false;
   waves = 0;
-  stats = { ticks: 0, kills: 0, gold: 0, merges: 0, welds: 0 };
+  stats = { ticks: 0, kills: 0, gold: 0, merges: 0, welds: 0, fares: 0 };
 
   private readonly shopRng: Rng;
   private readonly lootRng: Rng;
@@ -161,6 +168,7 @@ export class Run {
     this.stats.ticks++;
     this.stats.kills += w.kills - this.killsSeen;
     this.killsSeen = w.kills;
+    this.fare += (w.goldDropped - this.goldSeen) * this.fareRate;
     this.collect(w.goldDropped - this.goldSeen);
     this.goldSeen = w.goldDropped;
 
@@ -171,6 +179,7 @@ export class Run {
     }
     if (this.boss >= 0) this.watchBoss();
     if (this.endAt && w.tick >= this.endAt) {
+      this.cashIn();
       this.state = 'won';
       return;
     }
@@ -183,9 +192,56 @@ export class Run {
       if (next) this.deploy(next, 40);
     }
     this.recover();
+    if (this.cab && this.rideAlong()) return;
     this.touchThings();
     if (w.tick % 6 === 0) this.reveal();
     if (w.tick >= this.nextWave && !this.bossAwake && !this.endAt) this.sendWave();
+  }
+
+  // ---------------------------------------------------------------- the meter
+
+  /** What a kill adds to the meter, as a share of its gold. Always 0 in worlds without one. */
+  get fareRate(): number {
+    const { meter } = this.setting;
+    return meter ? meter.start + meter.step * Math.floor(this.danger) : 0;
+  }
+  /** Seconds until the called cab arrives; 0 once it is there, -1 if none was called. */
+  get cabWait(): number { return this.cab ? Math.max(0, this.cab.at - this.world.tick) / TICK_RATE : -1; }
+  get canCall(): boolean { return !!this.setting.meter && !this.cab && !this.lastFloor && this.state === 'playing'; }
+
+  /** Call the cab to where the hero stands. */
+  private callCab(): boolean {
+    if (!this.canCall) return false;
+    const { arriveSeconds, radius, damage, knockback } = this.setting.meter!;
+    const w = this.world;
+    const at = w.tick + Math.round(arriveSeconds * TICK_RATE);
+    this.cab = { x: w.heroX, y: w.heroY, from: w.tick, at };
+    // it does not brake for repo men, and hits as hard as they are tough
+    w.hazards.push({ x: w.heroX, y: w.heroY, radius, damage: damage * this.floor.enemyPower * this.setting.enemyPower, knockback, from: w.tick, at, hits: ENEMY, warn: false });
+    return true;
+  }
+
+  /** Once the cab stands there, whoever touches it is on the next street. */
+  private rideAlong(): boolean {
+    const { cab, world: w } = this;
+    if (w.tick < cab!.at) return false;
+    if (w.tick === cab!.at) {
+      this.things.push({ kind: 'exit', x: cab!.x, y: cab!.y, used: false, amount: 0 });
+      this.notices.push({ kind: 'cab' });
+    }
+    // a moment to see it land before the door closes
+    if (w.tick < cab!.at + 0.7 * TICK_RATE || !this.atExit) return false;
+    this.enterFloor(this.floorIndex + 1);
+    return true;
+  }
+
+  private cashIn(): void {
+    const amount = Math.floor(this.fare);
+    this.fare = 0;
+    if (!amount) return;
+    this.earn(amount);
+    this.stats.fares += amount;
+    this.notices.push({ kind: 'fare', amount });
   }
 
   // ---------------------------------------------------------------- tunes
@@ -433,13 +489,17 @@ export class Run {
 
   // ---------------------------------------------------------------- floors
 
+  /** Through the exit, or, where there is a meter, call the cab from anywhere. */
   leave(): boolean {
+    if (this.setting.meter) return this.callCab();
     if (this.state !== 'playing' || !this.atExit) return false;
     this.enterFloor(this.floorIndex + 1);
     return true;
   }
 
   private enterFloor(index: number): void {
+    this.cashIn();
+    this.cab = null;
     this.floorIndex = index;
     const rng = new Rng(`${this.seed}/floor${index}`);
     this.spawnRng = rng.fork('spawns');
@@ -508,7 +568,7 @@ export class Run {
         if (e >= 0) this.world.weld(e, this.nextPart());
       }
     }
-    if (!this.lastFloor) this.things.push({ kind: 'exit', x: exit.x, y: exit.y, used: false, amount: 0 });
+    if (!this.lastFloor && !this.setting.meter) this.things.push({ kind: 'exit', x: exit.x, y: exit.y, used: false, amount: 0 });
   }
 
   private spendBudget(budget: number, room: Room, pack: number, power: number, goldShare: number): void {
@@ -537,7 +597,8 @@ export class Run {
   private sendWave(): void {
     const { danger } = this.dungeon;
     const w = this.world;
-    this.nextWave = w.tick + danger.waveEvery * TICK_RATE;
+    const every = Math.max(danger.waveMin ?? 0, danger.waveEvery - (danger.waveSooner ?? 0) * (this.waves + 1));
+    this.nextWave = w.tick + Math.round(every * TICK_RATE);
     const far = this.plan.rooms.filter((r) => w.flow.distanceAt(r.x, r.y) > 16);
     if (!far.length || w.enemyCount > 250) return;
     const room = this.spawnRng.pick(far);

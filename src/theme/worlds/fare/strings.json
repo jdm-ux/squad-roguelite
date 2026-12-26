@@ -1,0 +1,62 @@
+{
+  "title": {
+    "game": "Dead Fare",
+    "tag": "You drive a cab for the newly dead. Hell wants its passengers back.",
+    "start": "Start the shift",
+    "how": [
+      "Move with WASD or the arrow keys. Your passengers follow and fight on their own.",
+      "Every kill pays you, and puts more on the meter. The longer you stay on a street, the faster the meter climbs, and the harder the repo men come.",
+      "Space calls your cab to where you stand. Hold the spot, get in, and the fare is yours.",
+      "Pick up passengers at the bottom of the screen, any time. Three of a kind share a ride and step out as one legend.",
+      "Passengers always come back. You are not dead yet, so you do not."
+    ]
+  },
+  "names": {
+    "captain": "Driver", "streets": "Sixth and Motel",
+    "guard": "Bouncer", "ward": "Crossing Guard", "blade": "Bride", "breaker": "Boxer", "torch": "Grill Cook", "bow": "Hitman", "lobber": "Bartender", "chill": "Ice Cream Man", "mender": "Nurse", "caller": "Medium",
+    "wisp": "Ghost", "hulk": "Poltergeist",
+    "grunt": "Repo Man", "runner": "Process Server", "spitter": "Devil's Advocate", "brute": "Bailiff", "colossus": "The Landlord",
+    "twinString": "Second Barrel", "needleTips": "Hat Pins", "spikedPlate": "Brass Knuckles", "redCharm": "Bad Valentine", "lastSpark": "Faulty Airbag", "chainFuse": "Trick Cigar", "echoBell": "Spirit Board", "sharpCup": "Night Shift Coffee",
+    "bannerPin": "Roof Light", "smallBand": "Shared Ride", "hotCoals": "Gas Can", "quickReel": "Last Dance Heels", "longLamp": "Long Vigil", "oldSigil": "Loaded Dice",
+    "forge": "The blood bank", "pact": "The fine print", "mirror": "The double booking", "tithe": "The transfer", "attune": "The union dues", "horn": "The prank call"
+  },
+  "about": {
+    "guard": "Tough. Nobody gets past him, and everybody tries.",
+    "ward": "Tough. Her sign slows all traffic nearby.",
+    "blade": "Fast. Cuts the cake full circle when surrounded.",
+    "breaker": "Slow, heavy punches that stun.",
+    "torch": "His pan scorches everything around him.",
+    "bow": "Steady single shots from range.",
+    "lobber": "Throws flaming cocktails that burst on a group.",
+    "chill": "His scoops slow whoever they hit.",
+    "mender": "Patches up whoever is hurt most.",
+    "caller": "Calls up little ghosts to fight.",
+    "lastSpark": "Fallen passengers explode, ghosts included.",
+    "echoBell": "Mediums keep two more ghosts each and act 50% faster.",
+    "bannerPin": "The driver's shots mark enemies. Marked enemies take 40% more damage.",
+    "smallBand": "With 7 passengers or fewer, they deal 40% more damage and take 40% less."
+  },
+  "top": {
+    "guard": "Also shields everyone nearby.",
+    "ward": "Waves enemies in from far away.",
+    "breaker": "Shakes the street and stuns everyone around.",
+    "torch": "Leaves burning ground wherever he cooks.",
+    "chill": "His scoops burst and freeze groups.",
+    "mender": "Also brings back fallen passengers at once.",
+    "caller": "Calls up one poltergeist instead of ghosts."
+  },
+  "synergy": { "spirit": "Slain enemies have a {v} chance to change sides as a ghost." },
+  "run": {
+    "floor": "{name}, street {n}/{max}",
+    "health": "Driver's health",
+    "squad": "Passengers {n}/{max}",
+    "nRecruit": "{name} gets in",
+    "nWave": "Repo men!",
+    "nBoss": "{name} wants a word",
+    "nMerge": "Three share a ride: {name}, tier {tier}",
+    "controls": "1 to 5 buy, R reroll, Space call the cab, Esc pause"
+  },
+  "perks": { "go": "Hit the street" },
+  "shrine": { "title": "The phone rings", "leave": "Hang up" },
+  "end": { "won": "Rent's paid. Shift's over.", "lost": "Meter's off", "floor": "Street reached" }
+}

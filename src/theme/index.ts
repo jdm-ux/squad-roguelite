@@ -3,13 +3,16 @@ import strings from './strings.json';
 
 import type { ArtFrame, SpriteTheme, WorldTheme } from './types';
 import { dance } from './worlds/dance';
+import { fare } from './worlds/fare';
 import { salvage } from './worlds/salvage';
 
 export type * from './types';
 
 /** The plain world is the fallback for everything a world does not define. */
 const plain: WorldTheme = { id: 'plain', view: 720, floor: 'plain' };
-export const worldThemes: readonly WorldTheme[] = [salvage, dance, plain];
+export const worldThemes: readonly WorldTheme[] = [fare, salvage, dance, plain];
+/** The world whose cab is the way between all of them. */
+export const HUB = 'fare';
 
 /** The colors of the current world. The object stays the same, its values change. */
 export const colors = { ...theme.colors };

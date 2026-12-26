@@ -24,5 +24,12 @@ export interface WorldJson {
   tunes?: { switchSeconds: number; list: TuneJson[] };
   /** Big machines carry a part, use it, and drop it when beaten: how many stand on each floor, and how strong they are. */
   salvage?: { carrier: string; perFloor: number[]; power: number; bossParts: string[] };
+  /** Kills also put money on a meter. It pays more the longer you stay, and pays out when you call the cab and drive off. */
+  meter?: {
+    /** Share of each kill's gold that goes on the meter at danger 0, and what every level of danger adds. */
+    start: number; step: number;
+    /** From the call until the cab stands there, and what it does to enemies in its way. */
+    arriveSeconds: number; radius: number; damage: number; knockback: number;
+  };
 }
 export const worldList = worlds as unknown as WorldJson[];

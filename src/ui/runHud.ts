@@ -105,9 +105,10 @@ export class RunHud {
       setText(this.bossName, nameOf(run.dungeon.boss));
       this.bossFill.style.width = `${(w.hp[run.boss]! / w.maxHp[run.boss]!) * 100}%`;
     }
-    this.leave.hidden = !run.atExit;
+    this.leave.hidden = !run.atExit || !!run.setting.meter;
 
-    if (run.setting.salvage) this.drawWeld(run);
+    if (run.setting.meter) this.drawMeter(run);
+    else if (run.setting.salvage) this.drawWeld(run);
     else this.drawTunes(run);
     this.drawShop(run);
     this.drawSquad(run);
@@ -132,10 +133,38 @@ export class RunHud {
       case 'gold': this.toast(t('run.nGold', { n: n.amount }), 'gold'); break;
       case 'part': this.toast(t('run.nPart', { name: nameOf(n.id) }), 'good'); break;
       case 'weld': this.toast(t('run.nWeld', { name: nameOf(n.id), unit: nameOf(n.unit) }), 'good'); break;
+      case 'cab': this.toast(t('run.nCab'), 'gold'); break;
+      case 'fare': this.toast(t('run.nFare', { n: n.amount }), 'gold big'); break;
       case 'wave': this.toast(t('run.nWave'), 'bad'); break;
       case 'boss': this.toast(t('run.nBoss', { name: nameOf(run.dungeon.boss) }), 'bad'); break;
-      case 'floor': this.toast(t('run.floor', { name: nameOf(run.dungeon.id), n: run.floorIndex + 1, max: run.dungeon.floors.length })); break;
+      case 'floor': this.toast(t('run.floor', { name: nameOf(run.dungeon.id), n: run.floorIndex + 1, max: run.dungeon.floors.length }));
+        if (run.setting.meter && run.floorIndex) this.wipe();
+        break;
     }
+  }
+
+  /** A strip of checkers crosses the screen: the ride to the next street. */
+  private wipe(): void {
+    const node = el('div', { className: 'wipe' });
+    this.alarm.after(node);
+    setTimeout(() => node.remove(), 900);
+  }
+
+  /** What is on the meter, how fast it climbs, and the cab. */
+  private drawMeter(run: Run): void {
+    const wait = Math.ceil(run.cabWait);
+    const rate = run.fareRate.toFixed(2);
+    this.refresh(this.tunes, `${Math.floor(run.fare)}|${rate}|${wait}|${run.lastFloor}|${run.canCall}`, () => {
+      const box = el('span', { className: 'label fare', tabIndex: 0 }, icon('meter'), el('strong', {}, t('run.fare', { n: Math.floor(run.fare) })), el('b', {}, t('run.rate', { n: rate })),
+        el('span', { className: 'tip', role: 'tooltip' }, t('run.rateTip', { n: rate })));
+      if (run.lastFloor) return [box, el('span', { className: 'label' }, t('run.noCab', { name: nameOf(run.dungeon.boss) }))];
+      if (wait >= 0) return [box, el('strong', { className: 'label coming' }, wait ? t('run.coming', { n: wait }) : t('run.waiting'))];
+      const b = button('', this.on.leave, 'tune primary');
+      b.disabled = !run.canCall;
+      b.append(el('strong', {}, t('run.call')), el('kbd', {}, 'Space'));
+      return [box, b];
+    });
+    this.tunes.classList.add('metering');
   }
 
   /** Replace a part's children, but only when `key` (what it depends on) changes. */

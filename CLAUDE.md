@@ -4,8 +4,8 @@ Single-player browser game: steer a fragile hero while an army of minions fights
 Depth comes from builds, not reflexes. One game, five worlds: each has its own art, names, enemies' looks and signature mechanic
 on a shared engine. Never copy names, art, characters or text from existing games.
 
-**Current step: world 2, Cold Salvage, built and waiting for the owner's feedback. Do not start world 3, Dead Fare, without it.** (World 1, The Long Dance, is built; the owner moved on without notes.)
-World order (agreed): 1 The Long Dance, 2 Cold Salvage, 3 Dead Fare (its cab becomes the hub), 4 Fever, 5 The Broken Window. Phase 4 (saves, unlocks, challenges, more content) is still open.
+**Current step: world 3, Dead Fare, and the cab as the way between worlds, built and waiting for the owner's feedback. Do not start world 4, Fever, without it.** (Worlds 1 and 2 are built; the owner moved on without notes.)
+World order (agreed): 1 The Long Dance, 2 Cold Salvage, 3 Dead Fare (its cab is the hub), 4 Fever, 5 The Broken Window. Phase 4 (saves, unlocks, challenges, more content) is still open.
 (Phases 1 to 3 built. Owner: steering feels good, speed test passed, "it's fun", likes detailed dark art, dislikes flat and cute.)
 Phases, layout: `docs/PLAN.md`. Decisions: `docs/DECISIONS.md` (add new ones there).
 
@@ -17,10 +17,12 @@ Phases, layout: `docs/PLAN.md`. Decisions: `docs/DECISIONS.md` (add new ones the
 - `npm run sim:runs [n] [-- --builds | --loot | --synergies | --perks]`: a bot plays whole runs; win rate, length, where runs end
 - `npm run sim:runs [n] -- --tunes`: The Long Dance; changing tunes must beat any single tune (`--world=dance` works with the other tables)
 - `npm run sim:runs [n] -- --welds | --parts`: Cold Salvage; welding must clearly beat never welding, and no part may dominate
+- `npm run sim:runs [n] -- --meter`: Dead Fare; clearing a street must win most, leaving at once and camping must both cost wins
+- `python3 tools/art/fare.py`: redraws all art of Dead Fare and the cab (halftone helpers in `comic.py`)
 - `python3 tools/art/salvage.py`: redraws all art of Cold Salvage (`PREVIEW=path` also writes an overview)
 - `python3 tools/art/dance.py`: redraws all art of The Long Dance (needs numpy, scipy, Pillow, Playwright)
 - `npm run watch:bot [seconds] [-- --world=dance]`: the bot plays in a real browser, screenshots of true fights in `artifacts/`
-- `npm run check:browser`: after a build, plays the game in headless Chromium, screenshots in `artifacts/`
+- `npm run check:browser`: after a build, plays the game in headless Chromium, screenshots in `artifacts/`; `-- play` or `-- speed` runs one half (about a minute each)
 
 ## Architecture rules
 - `src/core/` is plain TypeScript: no Phaser, DOM, theme, `Math.random`, clocks or trigonometry (a test enforces this).
@@ -44,6 +46,9 @@ Phases, layout: `docs/PLAN.md`. Decisions: `docs/DECISIONS.md` (add new ones the
 - Tunes are standing orders in `Run.play()`: they add effects to `mods` and set `World.leashScale`, `spacingScale`, `paceScale`. The beat is only drawn (`WorldView.keepTime`), logic never reads it.
 - Welding (`salvage` in `worlds.json`, parts in `parts.json`): parts sit on entities (`World.parts`, 3 slots, as many usable as the tier). `Run` owns the hold and each member's `parts`; merging, selling and stripping must never lose one. Carriers use their part against the player and drop it.
 - Pixel worlds set `pixel` (world units per art pixel) in their theme. `render/screen.ts` alone sizes the canvas: one art pixel is a whole number of screen pixels. Draw on that grid (`snap`), with squares, never smooth circles.
+- The meter (`meter` in `worlds.json`): `Run` holds `fare` and `cab`; `leave()` calls the cab to the hero, touching it once it stands there leads on and pays. Danger settings `waveSooner`, `waveMin` and `waveBudgetStep` make staying deadly.
+- The game opens in the hub (`Screens.hub`), drawn in the theme named by `HUB`. A new world with art appears there by itself; closed ones are listed in `screens.ts`.
+- Theme switches for looks: `rain`, `walks` (figures walk instead of dancing on the beat), `words` (shouted over big hits), `floor` (painter in `render/floors/`).
 - Devices are read only in `src/input/input.ts`. Menus are HTML in `src/ui/`, sized in rem.
 - Asset paths stay relative (`base: './'`).
 

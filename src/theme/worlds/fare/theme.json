@@ -1,0 +1,31 @@
+{
+  "view": 600,
+  "floor": "street",
+  "rain": true,
+  "walks": true,
+  "words": ["wham", "pow", "blam", "krak"],
+  "colors": {
+    "background": "#0b0b14", "void": "#0b0b14", "floorA": "#1c1c38", "floorB": "#22224a", "wall": "#2b2b57", "wallTop": "#14142b",
+    "allyBar": "#5c93ff", "enemyBar": "#ff2f6d", "barBack": "#0b0b12", "heal": "#ffffff", "taunt": "#ffd21f", "ring": "#ffd21f", "hit": "#ff9fbd",
+    "allyShot": "#ffd21f", "enemyShot": "#ff2f6d", "leash": "#8f9ad0",
+    "uiPanel": "#0e0e1a", "uiText": "#fbf6e6", "uiMuted": "#b9bfe0", "uiButton": "#26264a", "uiAccent": "#ffd21f", "uiGood": "#ffd21f", "uiBad": "#ff5c8c",
+    "gold": "#ffd21f", "danger": "#ff2f6d", "exit": "#ffd21f", "rare": "#ff5c8c", "mapFloor": "#4a4a86", "mapEnemy": "#ff2f6d",
+    "blast": "#ffd21f", "burn": "#ff8a1f", "slow": "#7fd4ff", "shield": "#7fb0ff", "zone": "#ff7a1f",
+    "warden": "#7fa8ff", "fighter": "#ff6f98", "marksman": "#ffd21f", "mystic": "#c99bff", "steady": "#d9c08a", "swift": "#8dffb8", "ember": "#ff9a4a", "spirit": "#a9c4ff"
+  },
+  "sprites": {
+    "captain": {"color": "#ffd21f", "height": 68},
+    "guard": {"color": "#4f86ff"}, "ward": {"color": "#4f86ff"}, "blade": {"color": "#4f86ff"}, "breaker": {"color": "#4f86ff"}, "torch": {"color": "#4f86ff"},
+    "bow": {"color": "#4f86ff"}, "lobber": {"color": "#4f86ff"}, "chill": {"color": "#4f86ff"}, "mender": {"color": "#4f86ff"}, "caller": {"color": "#4f86ff"},
+    "wisp": {"color": "#4f86ff", "height": 60}, "hulk": {"color": "#4f86ff", "height": 84},
+    "grunt": {"color": "#ff2f6d", "height": 54}, "runner": {"color": "#ff2f6d", "height": 52}, "spitter": {"color": "#ff2f6d", "height": 53}, "brute": {"color": "#ff2f6d", "height": 78}, "colossus": {"color": "#ff2f6d", "height": 60},
+    "chest": {"color": "#ffd21f", "height": 58}, "cache": {"color": "#8dffb8", "height": 52}, "recruit": {"color": "#a9c4ff", "height": 62}, "shrine": {"color": "#ff5c8c", "height": 68}, "exit": {"color": "#ffd21f", "height": 80}
+  },
+  "fx": {
+    "glow": {"frame": "burst", "size": 0.36, "tint": true},
+    "bones": {"frame": "bones", "size": 0.6, "tint": false},
+    "cross": {"frame": "heal", "size": 1.1, "tint": false},
+    "coins": {"frame": "cache", "size": 0.62, "tint": false},
+    "wham": {"frame": "wham", "size": 0.62, "tint": false}, "pow": {"frame": "pow", "size": 0.62, "tint": false}, "blam": {"frame": "blam", "size": 0.62, "tint": false}, "krak": {"frame": "krak", "size": 0.62, "tint": false}
+  }
+}

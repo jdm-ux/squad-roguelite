@@ -15,7 +15,7 @@ try {
   playwright = require(execSync('npm root -g').toString().trim() + '/playwright');
 }
 const seconds = Number(process.argv.find((a) => /^\d+$/.test(a)) ?? 40);
-const world = process.argv.find((a) => a.startsWith('--world='))?.slice(8) ?? 'salvage';
+const world = process.argv.find((a) => a.startsWith('--world='))?.slice(8) ?? 'fare';
 mkdirSync('artifacts', { recursive: true });
 const server = await createServer({ server: { port: 4180 }, logLevel: 'error' });
 await server.listen();
@@ -27,7 +27,7 @@ async function watch(floor) {
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto('http://localhost:4180/');
-  await page.getByRole('button', { name: { salvage: 'Cold Salvage', dance: 'The Long Dance', plain: 'Plain shapes' }[world], exact: true }).click();
+  await page.getByRole('button', { name: { fare: 'Dead Fare', salvage: 'Cold Salvage', dance: 'The Long Dance', plain: 'Plain shapes, for testing' }[world], exact: true }).click();
   await page.waitForFunction((id) => document.documentElement.dataset.world === id, world);
   await page.waitForTimeout(500);
   await page.locator('.screen .primary.big').click();

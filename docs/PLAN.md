@@ -44,7 +44,7 @@ One game, five worlds on the shared engine: the same ten unit jobs, new art, nam
 
 1. **The Long Dance** (built): woodcut churchyard, the fiddler, three tunes.
 2. **Cold Salvage** (built): pixel art wreck, the salvager, parts torn off Wreckers and welded on.
-3. Dead Fare, whose cab becomes the hub linking the worlds
+3. **Dead Fare** (built): neon comic streets, a taxi driver for the dead, a running meter. Its cab is the hub linking the worlds
 4. Fever
 5. The Broken Window
 

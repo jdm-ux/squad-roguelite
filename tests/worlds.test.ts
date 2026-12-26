@@ -225,3 +225,99 @@ describe('welding', () => {
     expect(once()[2]).toBeGreaterThan(0);
   });
 });
+
+describe('the meter', () => {
+  const street = (seed = 'T') => {
+    const r = new Run(content, seed, 'fare');
+    r.world.allSafe = true;
+    return r;
+  };
+  /** Kill one enemy worth gold and let the run notice. */
+  const kill = (r: Run) => {
+    const e = [...r.world.alive.keys()].find((x) => r.world.alive[x] && r.world.faction[x] === 1 && r.world.def[x] === content.byId.get('grunt')!.index)!;
+    r.world.kill(e);
+    r.step(0, 0);
+  };
+
+  it('only runs in worlds that have one', () => {
+    for (const id of ['plain', 'dance', 'salvage']) {
+      const r = new Run(content, 'T', id);
+      kill(r);
+      expect([r.fare, r.canCall, r.leave(), r.cab]).toEqual([0, false, false, null]);
+    }
+  });
+
+  it('pays more per kill the longer you stay', () => {
+    const r = street();
+    kill(r);
+    const early = r.fare, rate = r.fareRate;
+    expect(early).toBeGreaterThan(0);
+    wait(r, 45);
+    expect(r.fareRate).toBeGreaterThan(rate);
+    const before = r.fare;
+    kill(r);
+    expect(r.fare - before).toBeGreaterThan(early);
+  });
+
+  it('the cab comes to where it was called, knocks enemies about, and pays when it drives off', () => {
+    const r = street();
+    const w = r.world;
+    kill(r);
+    wait(r, 1);
+    expect(r.things.some((x) => x.kind === 'exit')).toBe(false);
+    const fare = Math.floor(r.fare), [x, y] = [w.heroX, w.heroY];
+    expect(r.leave()).toBe(true);
+    expect(r.floorIndex).toBe(0); // called, not gone
+    expect([r.cab!.x, r.cab!.y]).toEqual([x, y]);
+    expect(r.canCall).toBe(false);
+    w.allSafe = false;
+    w.heroSafe = true;
+    const e = w.spawn(content.byId.get('brute')!, 1, x + 30, y);
+    w.stunUntil[e] = 1e9;
+    const hp = w.hp[e]!;
+    const { arriveSeconds } = r.setting.meter!;
+    wait(r, arriveSeconds - 0.5);
+    expect(r.floorIndex).toBe(0);
+    [w.x[w.hero], w.y[w.hero]] = [x + 200, y];
+    wait(r, 1);
+    expect(!w.alive[e] || w.hp[e]! < hp).toBe(true);
+    expect(r.floorIndex).toBe(0); // it waits
+    const gold = r.gold;
+    [w.x[w.hero], w.y[w.hero]] = [x, y];
+    wait(r, 1);
+    expect(r.floorIndex).toBe(1);
+    expect(r.gold - gold).toBeGreaterThanOrEqual(fare);
+    expect(r.stats.fares).toBeGreaterThanOrEqual(fare);
+    expect([r.fare, r.cab]).toEqual([0, null]);
+  });
+
+  it('no cab comes to the boss street, and winning there pays the last fare', () => {
+    const r = street();
+    while (!r.lastFloor) {
+      const n = r.floorIndex;
+      r.leave();
+      for (let i = 0; i < 300 && r.floorIndex === n; i++) r.step(0, 0);
+      r.world.allSafe = true;
+    }
+    expect(r.canCall).toBe(false);
+    r.leave();
+    expect(r.cab).toBe(null);
+    kill(r);
+    expect(r.fare).toBeGreaterThan(0);
+    const fares = r.stats.fares;
+    r.world.kill(r.boss);
+    wait(r, 5);
+    expect(r.state).toBe('won');
+    expect(r.stats.fares).toBeGreaterThan(fares);
+  });
+
+  it('a bot run with fares replays exactly', () => {
+    const once = () => {
+      const r = new Run(content, 'replay', 'fare');
+      playRun(r, {}, 3);
+      return [r.stats.ticks, r.stats.kills, r.stats.fares, r.world.hash()];
+    };
+    expect(once()).toEqual(once());
+    expect(once()[2]).toBeGreaterThan(0);
+  });
+});

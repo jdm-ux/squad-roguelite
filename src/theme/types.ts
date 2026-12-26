@@ -16,7 +16,13 @@ export interface WorldTheme {
   id: string;
   /** World pixels from the top to the bottom of the screen at zoom 1. */
   view?: number;
-  floor?: 'plain' | 'churchyard' | 'deck';
+  floor?: 'plain' | 'churchyard' | 'deck' | 'street';
+  /** Rain falls over everything. */
+  rain?: boolean;
+  /** The squad walks and stands; without this, worlds with art dance on the beat. */
+  walks?: boolean;
+  /** Effects shouted over big hits, comic style. */
+  words?: string[];
   /** Pixel art: world pixels per art pixel. The game is then drawn at that size and enlarged by whole screen pixels. */
   pixel?: number;
   /** Where welded parts sit on a figure (top, left, right), in art pixels from its feet, by name + tier. */
@@ -25,7 +31,7 @@ export interface WorldTheme {
   sprites?: Record<string, Partial<SpriteTheme>>;
   strings?: unknown;
   /** One picture with every frame. Units are named id + tier + a or b (two dance steps), menus use icon_id. */
-  art?: { sheet: string; frames: { frames: Record<string, ArtFrame> }; title: string };
+  art?: { sheet: string; frames: { frames: Record<string, ArtFrame> }; title: string; /** The cab between worlds, in the world it belongs to. */ hub?: string };
   fx?: Record<string, FxTheme>;
   tunes?: Record<string, TuneTheme>;
 }

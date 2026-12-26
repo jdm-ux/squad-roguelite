@@ -1,4 +1,4 @@
-/** Bot plays whole runs: npm run sim:runs [runs per row] [--builds | --loot | --synergies | --perks | --tunes | --welds | --parts] [--world=dance] */
+/** Bot plays whole runs: npm run sim:runs [runs per row] [--builds | --loot | --synergies | --perks | --tunes | --welds | --parts | --meter] [--world=dance] */
 import { execFile } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import { promisify } from 'node:util';
@@ -12,7 +12,7 @@ import { playRun, type Bot } from './bot';
 type Opts = ConstructorParameters<typeof Bot>[1];
 const n = Number(process.argv.find((a) => /^\d+$/.test(a)) ?? 30);
 const content = loadContent();
-const worldId = process.argv.find((a) => a.startsWith('--world='))?.slice(8) ?? (process.argv.includes('--tunes') ? 'dance' : process.argv.includes('--welds') || process.argv.includes('--parts') ? 'salvage' : 'plain');
+const worldId = process.argv.find((a) => a.startsWith('--world='))?.slice(8) ?? (process.argv.includes('--tunes') ? 'dance' : process.argv.includes('--welds') || process.argv.includes('--parts') ? 'salvage' : process.argv.includes('--meter') ? 'fare' : 'plain');
 
 /** Two perks, varied but repeatable. */
 const randomPerks = (i: number) => {
@@ -22,7 +22,7 @@ const randomPerks = (i: number) => {
 };
 
 function row(name: string, opts: Opts, lootId?: string, perkIds?: string[], partId?: string): void {
-  let welds = 0;
+  let welds = 0, fares = 0;
   let won = 0, min = 0, merges = 0, gold = 0, top = 0, stuck = 0;
   const lostOn: Record<string, number> = {};
   for (let i = 0; i < n; i++) {
@@ -39,10 +39,11 @@ function row(name: string, opts: Opts, lootId?: string, perkIds?: string[], part
     merges += run.stats.merges;
     gold += run.stats.gold;
     welds += run.stats.welds;
+    fares += run.stats.fares;
     top += run.squad.filter((m) => m.tier === 3).length;
   }
   const a = (v: number) => (v / n).toFixed(1).padStart(6);
-  console.log(`${name.padEnd(22)} win ${String(Math.round((won / n) * 100)).padStart(3)}%  min${a(min)}  merges${a(merges)}  gold${a(gold)}  tier3${a(top)}${welds ? `  welds${a(welds)}` : ''}  lost: ${JSON.stringify(lostOn)}${stuck ? `  STUCK ${stuck}` : ''}`);
+  console.log(`${name.padEnd(22)} win ${String(Math.round((won / n) * 100)).padStart(3)}%  min${a(min)}  merges${a(merges)}  gold${a(gold)}  tier3${a(top)}${welds ? `  welds${a(welds)}` : ''}${fares ? `  fares${a(fares)}` : ''}  lost: ${JSON.stringify(lostOn)}${stuck ? `  STUCK ${stuck}` : ''}`);
 }
 
 type Row = [name: string, opts: Opts, lootId?: string, perkIds?: string[], partId?: string];
@@ -50,6 +51,8 @@ const forSale = content.units.filter((x) => x.cost).map((x) => x.id);
 const only = (...ids: string[]): Row => [`only ${ids.join('+')}`, { only: ids }];
 const rows: Row[] = process.argv.includes('--tunes')
   ? [['changes tunes', {}], ...worldList.find((w) => w.id === worldId)!.tunes!.list.map((x): Row => [`only ${x.id}`, { tune: x.id }])]
+  : process.argv.includes('--meter')
+  ? [...[1, 3, 99].map((p): Row => [p > 90 ? 'clears every street' : `drives off at ${p}`, { patience: p }]), ...[8, 11, 15].map((p): Row => [`stays until ${p}`, { patience: p, linger: true }])]
   : process.argv.includes('--parts')
   ? [['no free parts', {}], ...content.parts.map((p): Row => [`4 free ${p.id}`, {}, undefined, undefined, p.id])]
   : process.argv.includes('--welds')

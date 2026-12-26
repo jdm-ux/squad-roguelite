@@ -160,5 +160,108 @@
         ]
       }
     ]
+  },
+  {
+    "id": "streets",
+    "boss": "colossus",
+    "layout": {
+      "gridCols": 5,
+      "gridRows": 3,
+      "cellCols": 22,
+      "cellRows": 18,
+      "tile": 32,
+      "roomMin": 11,
+      "roomMax": 18,
+      "corridor": 5,
+      "loopChance": 0.7,
+      "pillarChance": 0.5
+    },
+    "danger": {
+      "seconds": 20,
+      "statStep": 0.2,
+      "waveEvery": 22,
+      "waveBudget": 7.0,
+      "waveBudgetStep": 12,
+      "waveGold": 0.6,
+      "waveSooner": 1.5,
+      "waveMin": 9
+    },
+    "floors": [
+      {
+        "rooms": 8,
+        "roomBudget": 16.0,
+        "enemyPower": 1,
+        "enemies": {
+          "runner": 3,
+          "grunt": 4,
+          "spitter": 1
+        },
+        "chests": 2,
+        "recruits": 1,
+        "shrines": 1,
+        "caches": 5,
+        "cacheGold": [
+          3,
+          6
+        ]
+      },
+      {
+        "rooms": 9,
+        "roomBudget": 34.0,
+        "enemyPower": 1.5,
+        "enemies": {
+          "runner": 3,
+          "grunt": 4,
+          "spitter": 3,
+          "brute": 1
+        },
+        "chests": 2,
+        "recruits": 1,
+        "shrines": 1,
+        "caches": 5,
+        "cacheGold": [
+          4,
+          7
+        ]
+      },
+      {
+        "rooms": 9,
+        "roomBudget": 56.0,
+        "enemyPower": 2.3,
+        "enemies": {
+          "runner": 3,
+          "grunt": 4,
+          "spitter": 3,
+          "brute": 1
+        },
+        "chests": 2,
+        "recruits": 1,
+        "shrines": 1,
+        "caches": 5,
+        "cacheGold": [
+          4,
+          8
+        ]
+      },
+      {
+        "rooms": 8,
+        "roomBudget": 76.0,
+        "enemyPower": 3.3,
+        "enemies": {
+          "runner": 3,
+          "grunt": 4,
+          "spitter": 3,
+          "brute": 2
+        },
+        "chests": 2,
+        "recruits": 1,
+        "shrines": 1,
+        "caches": 5,
+        "cacheGold": [
+          5,
+          9
+        ]
+      }
+    ]
   }
 ]
