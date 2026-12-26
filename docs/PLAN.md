@@ -8,7 +8,11 @@ src/
     math, rng          deterministic helpers, seeded random streams
     content            JSON types, validation, compile-to-fast-structs
     grid               spatial hash (counting sort, zero allocation)
-    tilemap            walls, circle collision, line of sight (flow field comes in phase 2)
+    flow               walking distances to a goal, for paths around walls
+    dungeon            floor generator: rooms, corridors, pillars
+    run                one playthrough: shop, squad, loot, danger, boss, win and lose
+    merge, loot        three-of-a-kind rule; loot effects as data
+    tilemap            walls, circle collision, line of sight
     world              entity + projectile pools (typed arrays), fixed 30 Hz step
     targeting / movement / combat   the systems the step runs
     sandbox            phase 1 test room: waves and stress scenario

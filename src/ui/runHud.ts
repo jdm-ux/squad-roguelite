@@ -39,6 +39,8 @@ export class RunHud {
   private readonly shown = new Map<HTMLElement, string>();
   private selected = -1;
 
+  private readonly alarm = el('div', { className: 'alarm' });
+
   constructor(root: HTMLElement, private readonly on: RunActions) {
     this.bossBox = el('div', { className: 'boss', hidden: true }, this.bossName, el('div', { className: 'bar boss-bar' }, this.bossFill));
     this.leave = el('div', { className: 'leave', hidden: true }, button(t('run.leave'), on.leave, 'primary'), el('p', {}, t('run.leaveNote')));
@@ -46,7 +48,7 @@ export class RunHud {
       el('h1', {}, t('hud.paused')), el('p', {}, t('run.pausedNote')),
       button(t('hud.resume'), on.resume, 'primary'), button(t('run.quit'), on.quit));
     root.append(el('div', { className: 'run' },
-      this.pause,
+      this.alarm, this.pause,
       el('div', { className: 'status panel' },
         this.floor,
         el('div', { className: 'bar hp-bar', title: t('run.health') }, this.hpFill, this.hpText),
@@ -54,7 +56,7 @@ export class RunHud {
       this.bossBox, this.toasts, this.leave, this.map,
       el('div', { className: 'bottom' },
         el('div', { className: 'panel squad' }, this.squadTitle, this.squad, this.sellRow),
-        el('div', { className: 'panel shop-box' }, this.goldText, this.shop, el('p', { className: 'keys' }, t('run.controls'))),
+        el('div', { className: 'panel shop-box' }, el('div', { className: 'shop-row' }, this.goldText, this.shop), el('p', { className: 'keys' }, t('run.controls'))),
         el('div', { className: 'panel loot' }, el('h2', {}, t('run.loot')), this.loot))));
   }
 
@@ -68,6 +70,7 @@ export class RunHud {
     const max = w.hero >= 0 ? w.maxHp[w.hero]! : 1;
     this.hpFill.style.width = `${(hp / max) * 100}%`;
     setText(this.hpText, `${Math.ceil(hp)} / ${max}`);
+    this.alarm.style.opacity = String(Math.min(1, Math.max(0, (0.5 - hp / max) * 2.2)));
     this.dangerFill.style.width = `${(run.danger % 1) * 100}%`;
     setText(this.dangerText, t('run.danger', { n: Math.floor(run.danger) }));
 

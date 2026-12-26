@@ -15,4 +15,19 @@
 - Enemies prefer minions over the hero, and guards most of all.
 - The hero pushes through crowds and cannot be body-blocked.
 - Small enemies have no health bar; big enemies and all minions do, when hurt.
-- Phase 1 only: a fallen hero returns after 3 seconds, and waves arrive every 9 seconds.
+- Crowd test room only: a fallen hero returns after 3 seconds, and waves arrive every 9 seconds.
+
+## Phase 2
+- One dungeon is three floors with the boss on the third, about 8 to 12 minutes. Three dungeons will make a full run of 25 to 35.
+- **Fallen minions return after 14 seconds; only the hero's death ends a run.** Losing merged units for good felt punishing, not relaxing.
+- The shop is always open, also mid-fight and while paused. An emptied shop restocks for free, and so does a new floor.
+- Merges happen by themselves. The squad holds 14 units, so merging is how it grows stronger. A full squad may still buy a unit that completes a merge.
+- Tier 2 has 2.7 times the health and 2.5 times the damage; tier 3 has 7.2 and 6.5 times.
+- Selling returns half of what the unit's copies cost.
+- Enemies in unvisited rooms sleep until the hero comes near, so the player picks each fight. Minions ignore sleepers.
+- Danger rises every 30 seconds per floor. Hunting groups come every 25 seconds, stronger each time, and pay half gold. They stop once the boss wakes.
+- Each floor has two chests (pick one of three items, or gold), one free recruit and gold piles. Dead-end rooms get the chests.
+- The hero regains health after 5 seconds without being hit.
+- Boss attacks are announced on the floor and slow enough to walk out of.
+- Rerolls came forward from phase 3, because a shop without them felt stuck.
+- Tuning: a bot that explores everything should win about 70 to 80% of runs, one that rushes well under half.

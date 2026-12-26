@@ -282,7 +282,12 @@ export class Run {
       this.boss = -1;
       this.endAt = w.tick + 2 * TICK_RATE;
       w.heroSafe = true; // the fight is won; nothing stray may undo it
-      for (let e = 0; e < w.high; e++) if (w.alive[e] && w.faction[e] === ENEMY) w.kill(e);
+      // its helpers fall with it, for no extra gold; rooms never visited stay as they are
+      for (let e = 0; e < w.high; e++) {
+        if (!w.alive[e] || w.faction[e] !== ENEMY || !w.awake[e]) continue;
+        w.gold[e] = 0;
+        w.kill(e);
+      }
     } else if (!this.bossAwake && w.awake[this.boss]) {
       this.bossAwake = true;
       this.notices.push({ kind: 'boss' });

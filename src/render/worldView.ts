@@ -65,7 +65,7 @@ export class WorldView {
     this.looks = world.content.defs.map((d) => {
       const s = spriteFor(d.id);
       return {
-        frame: s.shape, tint: hex(s.color), flash: blend(hex(s.color), hex(colors.hit), 0.55),
+        frame: s.shape, tint: hex(s.color), flash: blend(hex(s.color), hex(colors.hit), d.boss ? 0.15 : 0.55),
         // small enemies die fast; bars over all of them would hide the crowd
         bar: d.radius >= BIG || !world.content.enemies.includes(d),
         scale: (d.radius / SHAPE_RADIUS) * (s.scale ?? 1), turns: TURNS.has(s.shape),

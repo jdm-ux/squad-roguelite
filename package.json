@@ -12,7 +12,8 @@
     "bench": "tsx tools/bench.ts",
     "sim": "tsx tools/sim.ts",
     "check:browser": "node tools/browser-check.mjs",
-    "sim:runs": "tsx tools/runs.ts"
+    "sim:runs": "tsx tools/runs.ts",
+    "watch:bot": "node tools/watch-bot.mjs"
   },
   "dependencies": {
     "phaser": "^4.3.0"

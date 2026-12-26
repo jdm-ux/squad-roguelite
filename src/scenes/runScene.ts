@@ -172,6 +172,6 @@ export class RunScene extends Phaser.Scene {
     const zoom = (height / VIEW_HEIGHT) * this.zoom;
     cam.setZoom(zoom);
     // the shop covers the bottom edge, so the hero sits a little above centre
-    cam.centerOn(this.camX, this.camY + (height * 0.06) / zoom);
+    cam.centerOn(this.camX, this.camY + (height * 0.085) / zoom);
   }
 }
