@@ -16,6 +16,7 @@
     "world": "World",
     "plain": "Plain shapes",
     "dance": "The Long Dance",
+    "salvage": "Cold Salvage",
     "loading": "Opening the gate..."
   },
   "names": {
@@ -192,7 +193,15 @@
     "top": "Tier 3: {text}",
     "free": "Free",
     "nDeal": "{name} accepts",
-    "tune": "Your tune"
+    "tune": "Your tune",
+    "weld": "{name}: weld it to",
+    "weldMore": "and {n} more",
+    "weldFull": "{name}: no free slot. Merge machines to make room.",
+    "weldHere": "Weld it here",
+    "parts": "Parts {n}/{max}",
+    "strip": "Take parts off",
+    "nPart": "Picked up: {name}",
+    "nWeld": "{name} welded to {unit}"
   },
   "end": {
     "won": "Dungeon cleared",

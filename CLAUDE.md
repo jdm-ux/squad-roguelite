@@ -4,7 +4,7 @@ Single-player browser game: steer a fragile hero while an army of minions fights
 Depth comes from builds, not reflexes. One game, five worlds: each has its own art, names, enemies' looks and signature mechanic
 on a shared engine. Never copy names, art, characters or text from existing games.
 
-**Current step: world 1, The Long Dance, built and waiting for the owner's feedback. Do not start the next world without it.**
+**Current step: world 2, Cold Salvage, built and waiting for the owner's feedback. Do not start world 3, Dead Fare, without it.** (World 1, The Long Dance, is built; the owner moved on without notes.)
 World order (agreed): 1 The Long Dance, 2 Cold Salvage, 3 Dead Fare (its cab becomes the hub), 4 Fever, 5 The Broken Window. Phase 4 (saves, unlocks, challenges, more content) is still open.
 (Phases 1 to 3 built. Owner: steering feels good, speed test passed, "it's fun", likes detailed dark art, dislikes flat and cute.)
 Phases, layout: `docs/PLAN.md`. Decisions: `docs/DECISIONS.md` (add new ones there).
@@ -16,8 +16,10 @@ Phases, layout: `docs/PLAN.md`. Decisions: `docs/DECISIONS.md` (add new ones the
 - `npm run sim [n]`: matchup table, flags strong and weak units
 - `npm run sim:runs [n] [-- --builds | --loot | --synergies | --perks]`: a bot plays whole runs; win rate, length, where runs end
 - `npm run sim:runs [n] -- --tunes`: The Long Dance; changing tunes must beat any single tune (`--world=dance` works with the other tables)
+- `npm run sim:runs [n] -- --welds | --parts`: Cold Salvage; welding must clearly beat never welding, and no part may dominate
+- `python3 tools/art/salvage.py`: redraws all art of Cold Salvage (`PREVIEW=path` also writes an overview)
 - `python3 tools/art/dance.py`: redraws all art of The Long Dance (needs numpy, scipy, Pillow, Playwright)
-- `npm run watch:bot [seconds]`: the bot plays in a real browser, screenshots of true fights in `artifacts/`
+- `npm run watch:bot [seconds] [-- --world=dance]`: the bot plays in a real browser, screenshots of true fights in `artifacts/`
 - `npm run check:browser`: after a build, plays the game in headless Chromium, screenshots in `artifacts/`
 
 ## Architecture rules
@@ -40,6 +42,8 @@ Phases, layout: `docs/PLAN.md`. Decisions: `docs/DECISIONS.md` (add new ones the
 - `plain` (shapes) is kept for tests, balance and comparison. New balance work on units happens there first.
 - A world with `art` has one sheet: `<unit><tier><a|b>` (two dance steps), `icon_<id>`, things and effects by name. `tests/worlds.test.ts` checks that nothing is missing. Figures stand on their feet, sort by y, and the hero is always on top.
 - Tunes are standing orders in `Run.play()`: they add effects to `mods` and set `World.leashScale`, `spacingScale`, `paceScale`. The beat is only drawn (`WorldView.keepTime`), logic never reads it.
+- Welding (`salvage` in `worlds.json`, parts in `parts.json`): parts sit on entities (`World.parts`, 3 slots, as many usable as the tier). `Run` owns the hold and each member's `parts`; merging, selling and stripping must never lose one. Carriers use their part against the player and drop it.
+- Pixel worlds set `pixel` (world units per art pixel) in their theme. `render/screen.ts` alone sizes the canvas: one art pixel is a whole number of screen pixels. Draw on that grid (`snap`), with squares, never smooth circles.
 - Devices are read only in `src/input/input.ts`. Menus are HTML in `src/ui/`, sized in rem.
 - Asset paths stay relative (`base: './'`).
 

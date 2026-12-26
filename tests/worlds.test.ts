@@ -30,6 +30,15 @@ describe('worlds', () => {
       for (const f of Object.values(w.fx ?? {})) has(f.frame);
       const tunes = worldList.find((x) => x.id === w.id)!.tunes?.list ?? [];
       for (const x of [...content.units.filter((u) => u.cost), ...content.loot, ...tunes]) has(`icon_${x.id}`);
+      if (worldList.find((x) => x.id === w.id)!.salvage) {
+        for (const p of content.parts) {
+          has(`part_${p.id}`);
+          has(`icon_${p.id}`);
+          expect(aboutOf(p.id), p.id).not.toBe('');
+          expect(nameOf(p.id)).not.toBe(p.id);
+        }
+        for (const d of content.units.filter((u) => u.cost)) for (const tier of [1, 2, 3]) expect(w.spots?.[`${d.id}${tier}`]?.length, d.id).toBe(3);
+      }
       for (const x of tunes) {
         expect(w.tunes, x.id).toHaveProperty(x.id);
         expect(aboutOf(x.id), x.id).not.toBe('');
@@ -96,5 +105,123 @@ describe('tunes', () => {
       return [r.stats.ticks, r.stats.kills, r.tune, r.world.hash()];
     };
     expect(once()).toEqual(once());
+  });
+});
+
+describe('welding', () => {
+  const ship = (seed = 'T') => new Run(content, seed, 'salvage');
+  const part = (id: string) => content.parts.find((p) => p.id === id)!;
+
+  it('only exists in worlds that have it', () => {
+    for (const id of ['plain', 'dance']) {
+      const r = new Run(content, 'T', id);
+      expect(r.world.parts.every((p) => p === 0)).toBe(true);
+      expect(r.weld(r.squad[0]!.uid)).toBe(false);
+    }
+  });
+
+  it('big machines carry parts and drop them where they fall; walking there picks them up', () => {
+    const r = ship();
+    const w = r.world;
+    const brute = content.byId.get('brute')!.index;
+    const carriers = [...w.alive.keys()].filter((e) => w.alive[e] && w.def[e] === brute);
+    expect(carriers.length).toBe(r.setting.salvage!.perFloor[0]);
+    for (const e of carriers) expect(w.parts[e * 3]).toBeGreaterThan(0);
+    const e = carriers[0]!;
+    const id = content.parts[w.parts[e * 3]! - 1]!.id;
+    const at = [w.x[e]!, w.y[e]!] as const;
+    w.kill(e);
+    w.heroSafe = true;
+    r.step(0, 0);
+    expect(r.things.filter((x) => x.kind === 'part').length).toBe(1);
+    [w.x[w.hero], w.y[w.hero]] = at;
+    r.step(0, 0);
+    r.step(0, 0);
+    expect(r.hold.map((p) => p.id)).toEqual([id]);
+  });
+
+  it('a machine holds as many parts as its tier, and gives them back when sold or stripped', () => {
+    const r = ship();
+    const m = r.squad[0]!;
+    r.hold.push(part('door'), part('claw'));
+    const hp = r.world.maxHp[m.entity]!;
+    expect(r.weld(m.uid)).toBe(true);
+    expect(r.world.maxHp[m.entity]!).toBeCloseTo(hp * 1.8, 1);
+    expect(r.weld(m.uid)).toBe(false);
+    expect(r.strip(m.uid)).toBe(true);
+    expect(r.world.maxHp[m.entity]!).toBeCloseTo(hp, 1);
+    expect(r.hold.map((p) => p.id)).toEqual(['claw', 'door']);
+    r.weld(m.uid);
+    r.sell(m.uid);
+    expect(r.hold.map((p) => p.id)).toEqual(['door', 'claw']);
+  });
+
+  it('merging keeps the parts of all three, and what does not fit returns', () => {
+    const r = ship();
+    const have = r.squad.filter((m) => m.unit === 'blade');
+    const loose = r.squad.find((m) => m.unit === 'bow')!;
+    r.hold.push(part('claw'), part('coil'), part('arm'));
+    r.weld(have[0]!.uid);
+    r.weld(have[1]!.uid);
+    r.weld(loose.uid);
+    r.addMember('blade');
+    const big = r.squad.find((m) => m.tier === 2)!;
+    expect(big.parts.length).toBe(2);
+    expect([...r.world.parts.slice(big.entity * 3, big.entity * 3 + 3)].filter(Boolean).length).toBe(2);
+    // straight on to tier 3: six more copies, two of them with parts
+    for (let i = 0; i < 6; i++) {
+      r.addMember('blade');
+      const fresh = r.squad.find((m) => m.unit === 'blade' && m.tier === 1);
+      if (fresh && i % 3 === 0) {
+        r.hold.unshift(part('dome'));
+        r.weld(fresh.uid);
+      }
+    }
+    const top = r.squad.find((m) => m.tier === 3)!;
+    expect(top.parts.length).toBe(3);
+    expect(top.parts.length + r.hold.length).toBe(4);
+  });
+
+  it('parts come back with a fallen machine', () => {
+    const r = ship();
+    r.world.heroSafe = true;
+    const m = r.squad[0]!;
+    r.hold.push(part('coil'));
+    r.weld(m.uid);
+    r.world.kill(m.entity);
+    r.step(0, 0);
+    expect(r.things.some((x) => x.kind === 'part')).toBe(false);
+    wait(r, 15);
+    expect(r.onField(m)).toBe(true);
+    expect(r.world.parts[m.entity * 3]).toBe(part('coil').index + 1);
+  });
+
+  it('the claw hauls in a distant enemy but never the hero', () => {
+    const r = ship();
+    const w = r.world;
+    w.allSafe = true;
+    for (const x of r.squad.slice(1)) w.kill(x.entity, true);
+    for (let e = 0; e < w.high; e++) if (w.faction[e] === 1) w.kill(e, true);
+    r.hold.push(part('claw'));
+    const m = r.squad[0]!;
+    r.weld(m.uid);
+    const e = w.spawn(content.byId.get('grunt')!, 1, w.x[m.entity]! + 150, w.y[m.entity]!);
+    w.stunUntil[e] = 1e9;
+    let nearest = 999;
+    for (let i = 0; i < 150; i++) {
+      w.step();
+      nearest = Math.min(nearest, Math.hypot(w.x[e]! - w.x[m.entity]!, w.y[e]! - w.y[m.entity]!));
+    }
+    expect(nearest).toBeLessThan(60);
+  });
+
+  it('a bot run with welding replays exactly', () => {
+    const once = () => {
+      const r = ship('replay');
+      playRun(r, {}, 3);
+      return [r.stats.ticks, r.stats.kills, r.stats.welds, r.world.hash()];
+    };
+    expect(once()).toEqual(once());
+    expect(once()[2]).toBeGreaterThan(0);
   });
 });

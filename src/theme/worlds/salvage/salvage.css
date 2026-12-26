@@ -1,0 +1,45 @@
+@font-face { font-family: 'Pixelify Sans'; src: url('./fonts/pixelify-sans-latin-400-normal.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Pixelify Sans'; font-weight: 600; src: url('./fonts/pixelify-sans-latin-600-normal.woff2') format('woff2'); font-display: swap; }
+/* Alegreya Sans is declared by The Long Dance, which is always part of the build. */
+
+[data-world='salvage'] { --edge: 0.19rem solid #2c3759; }
+[data-world='salvage'] #ui { font: 0.9375rem/1.35 'Alegreya Sans', system-ui, sans-serif; }
+[data-world='salvage'] #ui button { border-radius: 0; border: 0.13rem solid #46568a; }
+[data-world='salvage'] #ui button.primary, [data-world='salvage'] #ui button[aria-pressed='true'] { color: #0b0d1e; border-color: var(--c-uiAccent); font-weight: 700; }
+[data-world='salvage'] #ui .panel { border-radius: 0; border: var(--edge); background: var(--c-uiPanel); box-shadow: 0 0 0 0.19rem #080914; }
+[data-world='salvage'] #ui :is(h1, .floor-name, .boss > span, .toast, .gold, .tune strong, .label, .card > strong, .choice > strong, .perk > strong) { font-family: 'Pixelify Sans', monospace; font-weight: 400; }
+[data-world='salvage'] #ui h1 { font-size: 2.6rem; }
+[data-world='salvage'] #ui .floor-name { font-size: 1rem; line-height: 1.1; white-space: nowrap; }
+[data-world='salvage'] #ui .boss > span { font-size: 1.4rem; text-shadow: 0.13rem 0.13rem 0 #000; }
+[data-world='salvage'] #ui .toast { font-size: 1.15rem; text-shadow: 0.1rem 0.1rem 0 #000; }
+[data-world='salvage'] #ui .gold { font-size: 1.3rem; }
+[data-world='salvage'] #ui .card > strong { font-size: 0.86rem; line-height: 1.15; white-space: nowrap; }
+[data-world='salvage'] #ui :is(.choice, .perk) > strong { font-size: 1.25rem; }
+[data-world='salvage'] #ui :is(.bar, .slot, .tip, .synergy, .minimap) { border-radius: 0; }
+[data-world='salvage'] #ui .bar { box-shadow: 0 0 0 0.13rem #46568a; }
+[data-world='salvage'] #ui .bar span { text-shadow: 0.08rem 0.08rem 0 #000; }
+[data-world='salvage'] #ui .hp-bar i { background: #d4602b; }
+[data-world='salvage'] #ui .danger-bar i { background: repeating-linear-gradient(115deg, #dd9f2c 0 0.4rem, #1a1c2c 0.4rem 0.8rem); }
+[data-world='salvage'] #ui .danger-bar span { text-shadow: 0 0 0.2rem #000, 0 0 0.2rem #000, 0 0 0.3rem #000; }
+[data-world='salvage'] #ui .tip { border: 0.13rem solid #8fa5c8; }
+[data-world='salvage'] #ui .minimap { border: var(--edge); background: var(--c-uiPanel); image-rendering: pixelated; }
+[data-world='salvage'] #ui .synergy { background: rgb(11 13 30 / 0.88); }
+[data-world='salvage'] #ui .member, [data-world='salvage'] #ui .slot.filled { background: #141a30; border: 0.1rem solid #2c3759; }
+[data-world='salvage'] #ui :is(.member[aria-pressed='true'], .perk[aria-pressed='true']) { color: var(--c-uiText); border-color: var(--c-uiAccent); font-weight: 400; }
+[data-world='salvage'] #ui .card { height: 7.2rem; padding-top: 0.15rem; background: #141a30; }
+[data-world='salvage'] #ui .card .icon { width: 3rem; height: 3rem; }
+[data-world='salvage'] #ui .member .icon { width: 2rem; height: 2rem; }
+[data-world='salvage'] #ui .choice img { width: 5.5rem; height: 5.5rem; }
+[data-world='salvage'] #ui .choice, [data-world='salvage'] #ui .perk { border: var(--edge); }
+[data-world='salvage'] #ui .choice:hover { border-color: var(--c-uiAccent); }
+[data-world='salvage'] #ui .tunes.welding { padding: 0.3rem 0.5rem 0.3rem 0.3rem; background: var(--c-uiPanel); box-shadow: 0 0 0 0.19rem var(--c-uiAccent); animation: weld 0.5s steps(4); }
+[data-world='salvage'] #ui .tune { border-color: var(--c-uiAccent); }
+[data-world='salvage'] .screen.title { background: linear-gradient(90deg, rgb(8 9 20 / 0.92) 0 24rem, transparent 40rem), var(--title-art) 60% 100% / cover, var(--c-background); image-rendering: pixelated; align-items: flex-start; padding-left: 3rem; }
+[data-world='salvage'] #ui .screen.title h1 { font-size: 5rem; line-height: 0.86; width: 22rem; }
+[data-world='salvage'] .screen.title .tag { font-size: 1.2rem; width: 22rem; }
+[data-world='salvage'] .screen.title ul { width: 22rem; font-size: 1.0625rem; line-height: 1.35; padding: 0 0 0 1.1rem; }
+[data-world='salvage'] .screen.title li { margin-bottom: 0.45rem; }
+[data-world='salvage'] .screen:not(.title) { background: rgb(8 9 20 / 0.9); }
+[data-world='salvage'] .screen.end { background: rgb(8 9 20 / 0.96); }
+@keyframes weld { from { transform: translateY(1.5rem); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { [data-world='salvage'] #ui .tunes.welding { animation: none; } }

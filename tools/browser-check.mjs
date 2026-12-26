@@ -25,11 +25,16 @@ const check = (name, ok, detail = '') => {
   if (!ok) problems.push(name);
 };
 
-async function open(options, start = 'Crowd test') {
+const WORLD_NAMES = { salvage: 'Cold Salvage', dance: 'The Long Dance', plain: 'Plain shapes' };
+
+async function open(options, start = 'Crowd test', world = 'dance') {
   const page = await browser.newPage(options);
   page.on('pageerror', (e) => problems.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
   await page.goto('http://localhost:4179/');
+  await page.getByRole('button', { name: WORLD_NAMES[world], exact: true }).click();
+  await page.waitForFunction((id) => document.documentElement.dataset.world === id, world);
+  await page.waitForTimeout(400);
   await page.getByRole('button', { name: start, exact: true }).waitFor();
   if (start === 'Strike up') {
     await page.screenshot({ path: 'artifacts/title.png' });
@@ -42,6 +47,7 @@ async function open(options, start = 'Crowd test') {
     await page.screenshot({ path: 'artifacts/perks.png' });
     await page.getByRole('button', { name: 'Enter the churchyard' }).click();
   }
+  if (start === 'Dock') return { page };
   await page.waitForFunction(() => globalThis.squadGame.scene.getScene('battle').sandbox || globalThis.squadGame.scene.getScene('run').run);
   await page.waitForTimeout(500);
   const state = () => page.evaluate(() => {
@@ -191,17 +197,20 @@ async function run() {
   await page.screenshot({ path: 'artifacts/plain.png' });
 }
 
-async function stress() {
-  const { page, state } = await open({ viewport: { width: 1366, height: 768 } });
+async function stress(world) {
+  const { page, state } = await open({ viewport: { width: 1366, height: 768 } }, 'Crowd test', world);
   await page.getByRole('button', { name: /speed test/i }).click();
   await page.waitForTimeout(7000);
-  await page.screenshot({ path: 'artifacts/stress.png' });
+  await page.screenshot({ path: `artifacts/stress-${world}.png` });
   const s = await state();
-  check('speed test holds 100 vs 300', s.allies >= 101 && s.enemies >= 300, `${s.allies - 1} vs ${s.enemies}`);
+  check(`speed test (${world}) holds 100 vs 300`, s.allies >= 101 && s.enemies >= 300, `${s.allies - 1} vs ${s.enemies}`);
+  const box = await page.locator('#game canvas').boundingBox();
+  check(`the whole room fills the window (${world})`, Math.abs(box.width - 1366) < 2 && Math.abs(box.height - 768) < 2, JSON.stringify(box));
   const cpu = parseFloat(await page.locator('dd.cpu').innerText());
-  check('CPU per frame under 8 ms', cpu < 8, `${cpu} ms`);
+  check(`CPU per frame under 8 ms (${world})`, cpu < 8, `${cpu} ms`);
   await page.waitForFunction(() => /PASS|BELOW/.test(document.querySelector('.result').textContent), null, { timeout: 60000 });
   console.log(`note: "${await page.locator('.result').innerText()}"\n      (headless Chromium draws on the CPU, so this fps says nothing about a real GPU)`);
+  await page.close();
 }
 
 async function resize() {
@@ -214,8 +223,64 @@ async function resize() {
   await page.close();
 }
 
-await Promise.all([run(), play(), resize()]);
-await stress(); // alone, so the timing means something
+/** Cold Salvage: pixel art on a whole-number grid, and the way of a part from a Wrecker to a machine. */
+async function weld() {
+  const { page } = await open({ viewport: { width: 1366, height: 768 } }, 'Dock', 'salvage');
+  await page.screenshot({ path: 'artifacts/salvage-perks.png' });
+  await page.locator('.perk').nth(3).click();
+  await page.locator('.perk').nth(8).click();
+  await page.getByRole('button', { name: 'Board the ship' }).click();
+  await page.waitForFunction(() => globalThis.squadGame.scene.getScene('run').run);
+  const get = (fn) => page.evaluate(`(() => { const run = squadGame.scene.getScene('run').run; const w = run.world; return (${fn})(run, w); })()`);
+  const wait = (ms) => page.waitForTimeout(ms);
+  await wait(400);
+  const grid = await page.evaluate(() => { const c = document.querySelector('#game canvas'); return c.getBoundingClientRect().width / c.width; });
+  check('one art pixel is a whole number of screen pixels', Math.abs(grid - Math.round(grid)) < 0.001 && grid >= 2, `${grid}`);
+  check('covers the window', await page.evaluate(() => { const b = document.querySelector('#game canvas').getBoundingClientRect(); return b.width >= innerWidth && b.height >= innerHeight; }));
+  await get(`(run, w) => {
+    w.heroSafe = true;
+    let e = 0; while (!(w.alive[e] && w.parts[e * 3])) e++;
+    globalThis.carrier = e;
+    w.x[w.hero] = w.px[w.hero] = w.x[e] - 120; w.y[w.hero] = w.py[w.hero] = w.y[e];
+  }`);
+  await wait(900);
+  await page.screenshot({ path: 'artifacts/salvage-wrecker.png' });
+  await get('(run, w) => { const e = globalThis.carrier; w.kill(e); }');
+  await wait(300);
+  await page.screenshot({ path: 'artifacts/salvage-part.png' });
+  await get("(run, w) => { const t = run.things.find((x) => x.kind === 'part'); w.x[w.hero] = w.px[w.hero] = t.x; w.y[w.hero] = w.py[w.hero] = t.y; }");
+  await page.locator('.tunes.welding .tune').first().waitFor();
+  check('a picked-up part offers three machines', (await page.locator('.tune').count()) === 3);
+  await page.locator('.shop .card').nth(1).hover();
+  await wait(200);
+  await page.screenshot({ path: 'artifacts/salvage-weld.png' });
+  await page.keyboard.press('e');
+  await wait(300);
+  check('E welds it on', await get('(run) => run.stats.welds === 1 && run.hold.length === 0'));
+  check('the bar goes away', (await page.locator('.tune').count()) === 0);
+  const at = await get('(run) => run.squad.findIndex((m) => m.parts.length)');
+  await page.locator('.member').nth(at).click();
+  await wait(200);
+  await page.screenshot({ path: 'artifacts/salvage-member.png' });
+  await page.getByRole('button', { name: 'Take parts off' }).click();
+  await wait(300);
+  check('parts come off again', await get('(run) => run.hold.length === 1'));
+  await page.locator('.member').nth(at).click();
+  await page.getByRole('button', { name: 'Weld it here' }).click().catch(async () => { await page.locator('.member').nth(at).click(); await page.getByRole('button', { name: 'Weld it here' }).click(); });
+  await wait(200);
+  check('and go where you click', await get(`(run) => run.squad[${at}].parts.length === 1`));
+  await page.mouse.move(680, 330);
+  await page.mouse.wheel(0, -200);
+  await page.mouse.wheel(0, -200);
+  await wait(300);
+  const near = await page.evaluate(() => { const c = document.querySelector('#game canvas'); return c.getBoundingClientRect().width / c.width; });
+  check('the wheel zooms by whole pixels', near > grid && Math.abs(near - Math.round(near)) < 0.001, `${near}`);
+  await page.close();
+}
+
+await Promise.all([run(), play(), resize(), weld()]);
+await stress('dance'); // alone, so the timing means something
+await stress('salvage');
 
 await browser.close();
 await new Promise((r) => server.httpServer.close(r));

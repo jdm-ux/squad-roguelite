@@ -53,3 +53,14 @@
 - The ground is carved much fainter than in the concept picture, so the crowd stands out.
 - Synergy names (Warden, Swift and so on) stay the same in every world, so knowledge carries over.
 - No sound yet: music is part of the polish phase, although this world will want it most.
+
+## Cold Salvage
+- **Welding:** Wreckers carry one of eight parts and use it on you. Beat one, walk over the part, weld it with Q, E or F to one of three suggested machines, or click any machine and choose "Weld it here". The game never pauses for it.
+- A machine has as many slots as its tier. Merging keeps all parts; what does not fit returns to the hold. Selling or "Take parts off" gives parts back, so nothing is lost and trying things is free.
+- Parts stay on a machine that falls and returns.
+- Wreckers stand in fixed numbers per floor (3, 4, 4), so every run has enough parts. The Hauler carries the crane claw.
+- Merged machines are drawn as all three welded together, and welded parts are visible on the figure.
+- Enemies are 40% stronger than in the plain world, to pay for the parts.
+- Real low resolution: the game is drawn small and enlarged by whole pixels, so nothing is blurry or uneven. The wheel zooms in whole steps.
+- Machines stand 30% farther apart, because their figures are wide.
+- The title page opens on Cold Salvage; the other worlds are one click away.

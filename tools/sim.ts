@@ -4,7 +4,9 @@
  */
 import { loadContent } from '../src/core/content';
 import { duel } from '../src/core/duel';
-import { nameOf } from '../src/theme';
+import strings from '../src/theme/strings.json'; // not the theme itself: Node cannot load its images
+
+const nameOf = (id: string): string => (strings.names as Record<string, string>)[id] ?? id;
 
 const runs = Number(process.argv[2] ?? 30);
 const content = loadContent();

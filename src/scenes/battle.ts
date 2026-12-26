@@ -5,6 +5,7 @@ import { randomSeed } from '../core/rng';
 import { Sandbox, sandboxConfig } from '../core/sandbox';
 import { InputRouter } from '../input/input';
 import { buildShapeAtlas } from '../render/shapes';
+import { aim, fitScreen } from '../render/screen';
 import { WorldView } from '../render/worldView';
 import { t, world } from '../theme';
 import { DebugPanel } from '../ui/debugPanel';
@@ -26,7 +27,7 @@ export class BattleScene extends Phaser.Scene {
   private accumulator = 0;
   private speed = 1;
   private paused = false;
-  private zoom = 1;
+  private wheel = 0;
   private heroDownFor = 0;
   private lastFrame = 0;
   private statsAt = 0;
@@ -75,7 +76,7 @@ export class BattleScene extends Phaser.Scene {
     this.router.poll();
     if (this.router.takePause()) this.setPaused(!this.paused);
     const wheel = this.router.takeZoom();
-    if (wheel) this.zoom = Phaser.Math.Clamp(this.zoom * 1.1 ** wheel, 0.5, 2);
+    if (wheel) this.wheel = Phaser.Math.Clamp(this.wheel + wheel, -7, 7);
 
     const dt = this.paused ? 0 : Math.min(real / 1000, 0.1) * this.speed;
     this.advance(dt);
@@ -129,17 +130,18 @@ export class BattleScene extends Phaser.Scene {
 
   private updateCamera(): void {
     const cam = this.cameras.main;
-    const { width, height } = this.scale;
     const { map } = this.sandbox.world;
+    this.view.gloomy = !this.stress;
     if (this.stress) {
+      fitScreen(this.game, true);
+      const { width, height } = this.scale;
       // show the whole room, so all 400 units really are on screen
       cam.setZoom(Math.min(width / map.width, height / map.height));
       cam.centerOn(map.width / 2, map.height / 2);
       return;
     }
-    cam.setZoom((height / (world().view ?? 720)) * this.zoom);
     const hero = this.view.heroPosition(this.accumulator / DT);
-    cam.centerOn(hero.x, hero.y);
+    aim(cam, this.game, hero.x, hero.y, hero, this.wheel);
   }
 
   private reset(seed: string): void {

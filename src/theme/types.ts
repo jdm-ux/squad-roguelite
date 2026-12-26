@@ -16,7 +16,11 @@ export interface WorldTheme {
   id: string;
   /** World pixels from the top to the bottom of the screen at zoom 1. */
   view?: number;
-  floor?: 'plain' | 'churchyard';
+  floor?: 'plain' | 'churchyard' | 'deck';
+  /** Pixel art: world pixels per art pixel. The game is then drawn at that size and enlarged by whole screen pixels. */
+  pixel?: number;
+  /** Where welded parts sit on a figure (top, left, right), in art pixels from its feet, by name + tier. */
+  spots?: Record<string, [number, number][]>;
   colors?: Record<string, string>;
   sprites?: Record<string, Partial<SpriteTheme>>;
   strings?: unknown;

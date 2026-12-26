@@ -1,5 +1,5 @@
 /**
- * The bot plays the real game in a browser: npm run watch:bot [seconds]
+ * The bot plays the real game in a browser: npm run watch:bot [seconds] [-- --world=dance]
  * For looking at true fights. Screenshots go to artifacts/bot-*.png
  */
 import { createRequire } from 'node:module';
@@ -14,7 +14,8 @@ try {
 } catch {
   playwright = require(execSync('npm root -g').toString().trim() + '/playwright');
 }
-const seconds = Number(process.argv[2] ?? 40);
+const seconds = Number(process.argv.find((a) => /^\d+$/.test(a)) ?? 40);
+const world = process.argv.find((a) => a.startsWith('--world='))?.slice(8) ?? 'salvage';
 mkdirSync('artifacts', { recursive: true });
 const server = await createServer({ server: { port: 4180 }, logLevel: 'error' });
 await server.listen();
@@ -26,10 +27,13 @@ async function watch(floor) {
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto('http://localhost:4180/');
-  await page.getByRole('button', { name: 'Strike up' }).click();
+  await page.getByRole('button', { name: { salvage: 'Cold Salvage', dance: 'The Long Dance', plain: 'Plain shapes' }[world], exact: true }).click();
+  await page.waitForFunction((id) => document.documentElement.dataset.world === id, world);
+  await page.waitForTimeout(500);
+  await page.locator('.screen .primary.big').click();
   await page.locator('.perk').nth(1).click();
   await page.locator('.perk').nth(5).click();
-  await page.getByRole('button', { name: 'Enter the churchyard' }).click();
+  await page.locator('.screen .primary.big').click();
   await page.waitForFunction(() => globalThis.squadGame.scene.getScene('run').run);
   await page.evaluate(async (target) => {
     const { Bot } = await import('/tools/bot.ts');
@@ -45,7 +49,7 @@ async function watch(floor) {
     }
     const router = scene.router;
     router.poll = () => {
-      if (run.state === 'playing') { bot.shop(); bot.music(); bot.think(); }
+      if (run.state === 'playing') { bot.shop(); bot.music(); bot.weld(); bot.think(); }
       router.moveX = bot.moveX;
       router.moveY = bot.moveY;
     };

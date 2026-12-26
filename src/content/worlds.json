@@ -75,5 +75,23 @@
     }
    ]
   }
+ },
+ {
+  "id": "salvage",
+  "dungeon": "hold",
+  "enemyPower": 1.4,
+  "salvage": {
+   "carrier": "brute",
+   "perFloor": [
+    3,
+    4,
+    4
+   ],
+   "power": 1,
+   "bossParts": [
+    "claw"
+   ]
+  },
+  "spacing": 1.3
  }
 ]

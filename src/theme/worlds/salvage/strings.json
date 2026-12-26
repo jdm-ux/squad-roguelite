@@ -1,0 +1,118 @@
+{
+ "title": {
+  "game": "Cold Salvage",
+  "tag": "Your crew died on this ship. Their suits are still walking.",
+  "start": "Dock",
+  "how": [
+   "Move with WASD or the arrow keys. Your machines follow and fight on their own.",
+   "Wreckers, the big machines, carry a part and use it against you. Beat one, pick the part up, and weld it to a machine of yours with Q, E or F.",
+   "Build machines at the bottom of the screen, any time. Three of a kind are welded into one that keeps their parts and has room for more.",
+   "Broken machines come back. You do not."
+  ]
+ },
+ "names": {
+  "captain": "Salvager",
+  "hold": "cargo hold",
+  "guard": "Loader",
+  "ward": "Magnet Rig",
+  "blade": "Cutter",
+  "breaker": "Pile Driver",
+  "torch": "Burner",
+  "bow": "Rivet Gun",
+  "lobber": "Flare Mortar",
+  "chill": "Coolant Tank",
+  "mender": "Patch Drone",
+  "caller": "Drone Rack",
+  "wisp": "Bolt Drone",
+  "hulk": "Forklift",
+  "grunt": "Empty Suit",
+  "runner": "Skitter",
+  "spitter": "Watch Eye",
+  "brute": "Wrecker",
+  "colossus": "The Hauler",
+  "claw": "Crane Claw",
+  "coil": "Arc Coil",
+  "rockets": "Rocket Box",
+  "furnace": "Open Furnace",
+  "door": "Blast Door",
+  "reactor": "Spare Reactor",
+  "arm": "Repair Arm",
+  "dome": "Shield Dish",
+  "twinString": "Twin Barrel",
+  "needleTips": "Tungsten Bits",
+  "spikedPlate": "Live Plating",
+  "redCharm": "Red Battery",
+  "lastSpark": "Faulty Cores",
+  "chainFuse": "Leaky Tanks",
+  "echoBell": "Signal Repeater",
+  "sharpCup": "Hot Solder",
+  "bannerPin": "Laser Pointer",
+  "smallBand": "Skeleton Crew",
+  "hotCoals": "Slag Bucket",
+  "quickReel": "Greased Gears",
+  "longLamp": "Long-Life Cell",
+  "oldSigil": "Captain's Keycard",
+  "forge": "Rebuild bay",
+  "pact": "Safety override",
+  "mirror": "Copy job",
+  "tithe": "Scrap press",
+  "attune": "Retune",
+  "horn": "Distress call"
+ },
+ "about": {
+  "guard": "Tough. Blares its horn to draw enemies onto itself.",
+  "ward": "Tough. Its magnet drags at everything nearby and slows it.",
+  "blade": "Fast. Spins its saw full circle when surrounded.",
+  "breaker": "Slow, heavy blows that stun.",
+  "torch": "Turns on the spot and scorches everything around it.",
+  "bow": "Steady single rivets from range.",
+  "lobber": "Lobs flares that burst on a group.",
+  "chill": "Its freezing spray slows enemies.",
+  "mender": "Repairs whichever machine is hurt most.",
+  "caller": "Launches little bolt drones to fight.",
+  "claw": "Hauls in the farthest enemy and stuns it.",
+  "coil": "Lightning that jumps between up to 5 enemies.",
+  "rockets": "Fires rockets that burst on a group.",
+  "furnace": "Burns enemies nearby and leaves the deck on fire.",
+  "door": "80% more health and 20% less damage taken.",
+  "reactor": "Works 45% faster, other parts included.",
+  "arm": "Repairs the most damaged machine nearby.",
+  "dome": "Shields everyone nearby every few seconds.",
+  "twinString": "Ranged machines fire one extra shot, rocket boxes too.",
+  "lastSpark": "Broken machines explode, bolt drones included.",
+  "echoBell": "Drone racks keep two more drones each and act 50% faster."
+ },
+ "top": {
+  "ward": "Pulls enemies in from far away.",
+  "breaker": "Shakes the deck and stuns everyone around.",
+  "torch": "Leaves the deck burning wherever it fights.",
+  "bow": "Long rivets that pass through whole crowds.",
+  "lobber": "Its flares set the deck on fire.",
+  "mender": "Also rebuilds a broken machine at once.",
+  "caller": "Sends out one forklift instead of drones."
+ },
+ "synergy": {
+  "spirit": "Slain enemies have a {v} chance to be rewired as a bolt drone on your side."
+ },
+ "run": {
+  "floor": "Deck {n} of {max}, {name}",
+  "health": "Your suit",
+  "squad": "Machines {n}/{max}",
+  "nRecruit": "{name} powers up and joins you",
+  "nWave": "They know where you are",
+  "nBoss": "{name} starts up",
+  "nMerge": "Three welded into one: {name}, tier {tier}",
+  "leave": "Take the lift",
+  "leaveNote": "No way back. You keep your machines, parts, gold and loot."
+ },
+ "perks": {
+  "go": "Board the ship"
+ },
+ "shrine": {
+  "title": "The terminal offers a deal"
+ },
+ "end": {
+  "won": "The Hauler goes dark. The ship is yours.",
+  "lost": "One more empty suit"
+ }
+}

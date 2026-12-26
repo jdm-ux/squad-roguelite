@@ -14,6 +14,9 @@ export interface RunActions {
   sell(uid: number): void;
   leave(): void;
   tune(i: number): void;
+  /** Fix the part on offer to a squad member, or take all parts off one. */
+  weld(uid: number): void;
+  strip(uid: number): void;
   resume(): void;
   quit(): void;
 }
@@ -104,7 +107,8 @@ export class RunHud {
     }
     this.leave.hidden = !run.atExit;
 
-    this.drawTunes(run);
+    if (run.setting.salvage) this.drawWeld(run);
+    else this.drawTunes(run);
     this.drawShop(run);
     this.drawSquad(run);
     this.drawLoot(run);
@@ -126,6 +130,8 @@ export class RunHud {
       case 'deal': this.toast(t('run.nDeal', { name: nameOf(n.id) })); break;
       case 'recruit': this.toast(t('run.nRecruit', { name: nameOf(n.unit) }), 'good'); break;
       case 'gold': this.toast(t('run.nGold', { n: n.amount }), 'gold'); break;
+      case 'part': this.toast(t('run.nPart', { name: nameOf(n.id) }), 'good'); break;
+      case 'weld': this.toast(t('run.nWeld', { name: nameOf(n.id), unit: nameOf(n.unit) }), 'good'); break;
       case 'wave': this.toast(t('run.nWave'), 'bad'); break;
       case 'boss': this.toast(t('run.nBoss', { name: nameOf(run.dungeon.boss) }), 'bad'); break;
       case 'floor': this.toast(t('run.floor', { name: nameOf(run.dungeon.id), n: run.floorIndex + 1, max: run.dungeon.floors.length })); break;
@@ -149,6 +155,25 @@ export class RunHud {
         el('span', { className: 'tip', role: 'tooltip' }, el('strong', {}, nameOf(x.id)), aboutOf(x.id)));
       return b;
     })] : []));
+  }
+
+  /** The part on offer and three machines to weld it to. */
+  private drawWeld(run: Run): void {
+    const part = run.hold[0];
+    const list = run.suggested;
+    this.refresh(this.tunes, part ? `${part.id}${run.hold.length}|${list.map((m) => `${m.uid}.${m.tier}`).join()}` : '', () => {
+      if (!part) return [];
+      const name = nameOf(part.id);
+      const what = el('span', { className: 'label part-label', tabIndex: 0 }, icon(part.id), t(list.length ? 'run.weld' : 'run.weldFull', { name }),
+        el('span', { className: 'tip', role: 'tooltip' }, el('strong', {}, name), aboutOf(part.id)));
+      const more = run.hold.length > 1 ? [el('span', { className: 'label' }, t('run.weldMore', { n: run.hold.length - 1 }))] : [];
+      return [what, ...list.map((m, i) => {
+        const b = button('', () => this.on.weld(m.uid), 'tune');
+        b.append(icon(m.unit), el('strong', {}, nameOf(m.unit)), el('span', { className: 'pips' }, '●'.repeat(m.tier - 1)), el('kbd', {}, TUNE_KEYS[i]!));
+        return b;
+      }), ...more];
+    });
+    this.tunes.classList.toggle('welding', !!part);
   }
 
   private drawShop(run: Run): void {
@@ -177,7 +202,7 @@ export class RunHud {
     setText(this.squadTitle, t('run.squad', { n: run.squad.length, max: run.rules.squadCap }));
     const wait = (m: Member) => (run.onField(m) ? 0 : Math.max(1, Math.ceil((m.backAt - run.world.tick) / TICK_RATE)));
     const chosen = run.squad.find((m) => m.uid === this.selected);
-    const key = run.squad.map((m) => `${m.uid}.${m.tier}.${wait(m)}`).join() + this.selected;
+    const key = run.squad.map((m) => `${m.uid}.${m.tier}.${wait(m)}.${m.parts.length}`).join() + this.selected;
     this.refresh(this.squad, key, () => run.squad.map((m) => {
       const down = wait(m);
       const name = t('run.tier', { name: nameOf(m.unit), n: m.tier });
@@ -185,14 +210,19 @@ export class RunHud {
       b.ariaLabel = down ? t('run.back', { name, n: down }) : name;
       const tip = unitTip(run, m.unit);
       tip.querySelector('strong')!.textContent = b.ariaLabel;
+      if (m.parts.length) tip.append(el('span', { className: 'top' }, m.parts.map((i) => nameOf(run.content.parts[i]!.id)).join(', ')));
       b.append(tip);
       b.ariaPressed = String(m.uid === this.selected);
       b.append(icon(m.unit), el('span', { className: 'pips' }, '●'.repeat(m.tier - 1)));
+      if (m.parts.length) b.append(el('span', { className: 'bolts' }, '■'.repeat(m.parts.length)));
       if (down) b.append(el('span', { className: 'wait' }, String(down)));
       return b;
     }));
-    this.refresh(this.sellRow, chosen ? `${chosen.uid}.${chosen.tier}` : '', () => chosen
-      ? [el('span', {}, t('run.tier', { name: nameOf(chosen.unit), n: chosen.tier })), button(t('run.sell', { n: run.sellValue(chosen) }), () => this.on.sell(chosen.uid))]
+    this.refresh(this.sellRow, chosen ? `${chosen.uid}.${chosen.tier}.${chosen.parts.join('-')}.${run.hold.length}` : '', () => chosen
+      ? [el('span', {}, t('run.tier', { name: nameOf(chosen.unit), n: chosen.tier })),
+        ...(run.hold.length && run.freeSlots(chosen) > 0 ? [button(t('run.weldHere'), () => this.on.weld(chosen.uid), 'primary')] : []),
+        ...(chosen.parts.length ? [button(t('run.strip'), () => this.on.strip(chosen.uid))] : []),
+        button(t('run.sell', { n: run.sellValue(chosen) }), () => this.on.sell(chosen.uid))]
       : []);
   }
 

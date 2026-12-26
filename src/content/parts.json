@@ -1,0 +1,10 @@
+[
+  {"id": "claw", "fits": ["tank", "melee"], "actions": [{"kind": "grab", "damage": 16, "range": 270, "cooldown": 3.5, "stun": 0.7}]},
+  {"id": "coil", "fits": ["melee", "tank"], "actions": [{"kind": "arc", "damage": 15, "range": 150, "count": 5, "cooldown": 2, "stun": 0.25}]},
+  {"id": "rockets", "fits": ["ranged", "summoner"], "actions": [{"kind": "projectile", "damage": 20, "range": 290, "cooldown": 2.2, "speed": 330, "radius": 5, "splash": 60, "knockback": 40}]},
+  {"id": "furnace", "fits": ["tank", "melee"], "actions": [{"kind": "nova", "damage": 9, "radius": 66, "cooldown": 2.4, "minTargets": 1, "ground": 2.4}]},
+  {"id": "door", "fits": ["tank", "melee"], "hp": 0.8, "armor": 0.2, "actions": []},
+  {"id": "reactor", "fits": ["ranged", "melee"], "haste": 0.45, "actions": []},
+  {"id": "arm", "fits": ["support", "tank"], "actions": [{"kind": "heal", "amount": 13, "range": 150, "cooldown": 1.3}]},
+  {"id": "dome", "fits": ["support", "tank"], "actions": [{"kind": "shield", "amount": 20, "radius": 130, "duration": 5, "cooldown": 6}]}
+]

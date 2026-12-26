@@ -2,8 +2,8 @@ import dungeons from '../content/dungeons.json';
 import perks from '../content/perks.json';
 import baseRules from '../content/rules.json';
 import shrines from '../content/shrines.json';
-import { ALLY, ENEMY, Ev, TICK_RATE } from './constants';
-import type { Content, UnitDef } from './content';
+import { ALLY, ENEMY, Ev, PART_SLOTS, TICK_RATE } from './constants';
+import type { Content, PartDef, UnitDef } from './content';
 import { generateFloor, type DungeonJson, type FloorJson, type FloorPlan, type Room } from './dungeon';
 import { buildMods, type EffectJson, type LootJson } from './loot';
 import { completesMerge, mergeSquad, type Recruit } from './merge';
@@ -36,9 +36,12 @@ export interface Member extends Recruit {
   gen: number;
   /** Floor tick at which a fallen member returns; 0 while on the field. */
   backAt: number;
+  /** Parts welded on, as indexes into content.parts. */
+  parts: number[];
 }
-export type ThingKind = 'chest' | 'cache' | 'recruit' | 'shrine' | 'exit';
-export interface Thing { kind: ThingKind; x: number; y: number; used: boolean; amount: number }
+export type ThingKind = 'chest' | 'cache' | 'recruit' | 'shrine' | 'exit' | 'part';
+/** `part` is an index into content.parts. */
+export interface Thing { kind: ThingKind; x: number; y: number; used: boolean; amount: number; part?: number }
 export interface Offer { unit: string; cost: number; sold: boolean }
 export type RunState = 'playing' | 'choosing' | 'shrine' | 'won' | 'lost';
 /** Moments the interface may want to announce. */
@@ -48,11 +51,13 @@ export type Notice =
   | { kind: 'synergy'; id: string; level: number }
   | { kind: 'deal'; id: string }
   | { kind: 'gold'; amount: number }
+  | { kind: 'part'; id: string }
+  | { kind: 'weld'; id: string; unit: string }
   | { kind: 'wave' }
   | { kind: 'boss' }
   | { kind: 'floor' };
 
-const TOUCH: Record<ThingKind, number> = { chest: 34, cache: 30, recruit: 34, shrine: 38, exit: 46 };
+const TOUCH: Record<ThingKind, number> = { chest: 34, cache: 30, recruit: 34, shrine: 38, exit: 46, part: 60 };
 const MAX_TIER = baseRules.tiers.length;
 const SEE_TILES = 9;
 
@@ -91,16 +96,21 @@ export class Run {
   /** Run tick from which the next change of tune is allowed. */
   tuneReadyAt = 0;
 
+  /** Parts carried along and not welded to anything yet. The first one is on offer. */
+  hold: PartDef[] = [];
+
   notices: Notice[] = [];
   boss = -1;
   bossGen = 0;
   bossAwake = false;
   waves = 0;
-  stats = { ticks: 0, kills: 0, gold: 0, merges: 0 };
+  stats = { ticks: 0, kills: 0, gold: 0, merges: 0, welds: 0 };
 
   private readonly shopRng: Rng;
   private readonly lootRng: Rng;
   private spawnRng!: Rng;
+  private readonly partRng: Rng;
+  private partDeck: number[] = [];
   private uid = 1;
   private goldSeen = 0;
   private goldPart = 0;
@@ -126,6 +136,7 @@ export class Run {
     const root = new Rng(seed);
     this.shopRng = root.fork('shop');
     this.lootRng = root.fork('loot');
+    this.partRng = root.fork('parts');
     for (const [unit, n] of Object.entries(this.rules.startSquad)) for (let i = 0; i < n; i++) this.squad.push(this.member(unit));
     for (let i = 0; i < this.rules.startPromote; i++) this.lootRng.pick(this.squad.filter((m) => m.tier === 1)).tier++;
     this.enterFloor(0);
@@ -153,6 +164,7 @@ export class Run {
     this.collect(w.goldDropped - this.goldSeen);
     this.goldSeen = w.goldDropped;
 
+    for (const d of w.dropped.splice(0)) this.things.push({ kind: 'part', x: d.x, y: d.y, used: false, amount: 0, part: d.part });
     if (w.hero < 0) {
       this.state = 'lost';
       return;
@@ -187,6 +199,79 @@ export class Run {
     this.tuneReadyAt = this.stats.ticks + this.setting.tunes!.switchSeconds * TICK_RATE;
     this.refresh();
     return true;
+  }
+
+  // ---------------------------------------------------------------- parts
+
+  /** One of this world's three quick orders (Q, E, F). */
+  order(i: number): boolean {
+    if (this.tunes.length) return this.play(i);
+    const m = this.suggested[i];
+    return !!m && this.weld(m.uid);
+  }
+
+  freeSlots(m: Member): number { return Math.min(m.tier, PART_SLOTS) - m.parts.length; }
+
+  /** Three different machines for the part on offer: those it suits first, then the strongest. */
+  get suggested(): Member[] {
+    const part = this.hold[0];
+    if (!part) return [];
+    const fit = (m: Member) => {
+      const i = part.fits.indexOf(this.content.byId.get(m.unit)!.role);
+      return m.tier * 2 + (i < 0 ? 0 : 3 - i);
+    };
+    const out: Member[] = [];
+    for (const m of this.squad.filter((x) => this.freeSlots(x) > 0).sort((a, b) => fit(b) - fit(a) || a.uid - b.uid)) {
+      if (out.length < 3 && !out.some((o) => o.unit === m.unit && o.tier === m.tier)) out.push(m);
+    }
+    return out;
+  }
+
+  /** Weld the part on offer to a squad member. */
+  weld(uid: number): boolean {
+    const m = this.squad.find((x) => x.uid === uid);
+    const part = this.hold[0];
+    if (!m || !part || this.freeSlots(m) <= 0 || this.state === 'won' || this.state === 'lost') return false;
+    this.hold.shift();
+    m.parts.push(part.index);
+    this.stats.welds++;
+    if (this.onField(m)) {
+      const w = this.world;
+      w.weld(m.entity, part.index);
+      w.emit(Ev.Merge, w.x[m.entity]!, w.y[m.entity]!, w.radius[m.entity]!, w.def[m.entity]!, ALLY);
+    }
+    this.notices.push({ kind: 'weld', id: part.id, unit: m.unit });
+    return true;
+  }
+
+  /** Take all parts off a squad member, to use them elsewhere. */
+  strip(uid: number): boolean {
+    const m = this.squad.find((x) => x.uid === uid);
+    if (!m || !m.parts.length || this.state === 'won' || this.state === 'lost') return false;
+    const w = this.world;
+    const e = this.onField(m) ? m.entity : -1;
+    const at = e >= 0 ? { x: w.x[e]!, y: w.y[e]!, share: w.hp[e]! / w.maxHp[e]! } : null;
+    this.reclaim(m);
+    if (at) {
+      this.withdraw(m);
+      this.deploy(m, 40);
+      if (m.entity >= 0) {
+        w.x[m.entity] = w.px[m.entity] = at.x;
+        w.y[m.entity] = w.py[m.entity] = at.y;
+        w.hp[m.entity]! *= at.share; // no free repairs
+      }
+    }
+    return true;
+  }
+
+  private reclaim(m: Member): void {
+    this.hold.push(...m.parts.splice(0).map((i) => this.content.parts[i]!));
+  }
+
+  /** Parts come from a shuffled deck, so a run shows many different ones. */
+  private nextPart(): number {
+    if (!this.partDeck.length) this.partDeck = this.content.parts.map((p) => p.index);
+    return this.partDeck.splice(this.partRng.int(this.partDeck.length), 1)[0]!;
   }
 
   // ---------------------------------------------------------------- shop
@@ -232,6 +317,7 @@ export class Run {
   }
 
   private dismiss(m: Member): void {
+    this.reclaim(m);
     this.squad = this.squad.filter((x) => x !== m);
     this.withdraw(m);
     this.refresh();
@@ -246,7 +332,7 @@ export class Run {
     if (announce) for (const s of this.synergies) if (s.level > (before.get(s.id) ?? 0)) this.notices.push({ kind: 'synergy', id: s.id, level: s.level });
     const tune = this.tunes[this.tune];
     this.world.leashScale = tune?.leash ?? 1;
-    this.world.spacingScale = tune?.spacing ?? 1;
+    this.world.spacingScale = (tune?.spacing ?? 1) * (this.setting.spacing ?? 1);
     this.world.paceScale = tune?.speed ?? 1;
     this.world.mods = buildMods([...this.perks.flatMap((p) => p.effects ?? []), ...lootEffects, ...(tune?.effects ?? []), ...synergyEffects(this.content, this.synergies)], this.content.defs);
   }
@@ -405,10 +491,22 @@ export class Run {
       if (r === exit && this.lastFloor) {
         this.boss = this.placeEnemy(this.content.byId.get(this.dungeon.boss)!, r.x, r.y, r.index, 1, 1);
         this.bossGen = this.world.gen[this.boss]!;
+        for (const id of this.setting.salvage?.bossParts ?? []) this.world.weld(this.boss, this.content.parts.find((p) => p.id === id)!.index);
         continue;
       }
       const budget = f.roomBudget * (0.8 + 0.12 * r.depth) * (chestRooms.includes(r) ? 1.35 : 1);
       this.spendBudget(budget, r, r.index, f.enemyPower, 1);
+    }
+    const { salvage } = this.setting;
+    if (salvage) {
+      const free = rooms.filter((r) => r !== start && !(r === exit && this.lastFloor));
+      for (let i = 0; i < (salvage.perFloor[this.floorIndex] ?? 0) && free.length; i++) {
+        const r = free.splice(this.partRng.int(free.length), 1)[0]!;
+        const def = this.content.byId.get(salvage.carrier)!;
+        const [x, y] = this.spotIn(r, def.radius);
+        const e = this.placeEnemy(def, x, y, r.index, f.enemyPower * salvage.power, 1);
+        if (e >= 0) this.world.weld(e, this.nextPart());
+      }
     }
     if (!this.lastFloor) this.things.push({ kind: 'exit', x: exit.x, y: exit.y, used: false, amount: 0 });
   }
@@ -483,6 +581,9 @@ export class Run {
     const { squad, merged } = mergeSquad(this.squad, this.rules.copiesToMerge, MAX_TIER);
     this.squad = squad;
     for (const { into, used } of merged) {
+      // the new body keeps every part that fits; the array is shared with the old body on purpose
+      for (const u of used) into.parts.push(...u.parts.splice(0));
+      this.hold.push(...into.parts.splice(Math.min(into.tier, PART_SLOTS)).map((i) => this.content.parts[i]!));
       for (const u of used) this.withdraw(u);
       this.withdraw(into); // the old, weaker body
       if (!squad.includes(into)) continue; // merged again straight away
@@ -496,7 +597,7 @@ export class Run {
   }
 
   private member(unit: string): Member {
-    return { uid: this.uid++, unit, tier: 1, entity: -1, gen: 0, backAt: 0 };
+    return { uid: this.uid++, unit, tier: 1, entity: -1, gen: 0, backAt: 0, parts: [] };
   }
 
   onField(m: Member): boolean {
@@ -528,6 +629,7 @@ export class Run {
     if (e < 0) return;
     m.gen = w.gen[e]!;
     w.scale(e, m.tier, t.hp, t.power, t.size);
+    for (const p of m.parts) w.weld(e, p);
     w.emit(Ev.Summon, x, y, w.radius[e]!, def.index, ALLY);
   }
 
@@ -558,6 +660,10 @@ export class Run {
       if (t.kind === 'cache') {
         this.earn(t.amount);
         this.notices.push({ kind: 'gold', amount: t.amount });
+      } else if (t.kind === 'part') {
+        const part = this.content.parts[t.part!]!;
+        this.hold.push(part);
+        this.notices.push({ kind: 'part', id: part.id });
       } else if (t.kind === 'recruit') {
         // a unit you already have is likelier, so the gift often helps a merge
         const own = this.squad.filter((m) => m.tier === 1).map((m) => m.unit);

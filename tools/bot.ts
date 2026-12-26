@@ -13,7 +13,7 @@ export class Bot {
   private goal: { x: number; y: number } | null = null;
   private readonly rng: Rng;
 
-  constructor(private readonly run: Run, private readonly opts: { /** Only buys these. */ only?: string[]; /** Leaves once danger reaches this. */ patience?: number; /** Prefers units of these synergies. */ focus?: string[]; /** Plays only this tune. */ tune?: string } = {}) {
+  constructor(private readonly run: Run, private readonly opts: { /** Only buys these. */ only?: string[]; /** Leaves once danger reaches this. */ patience?: number; /** Prefers units of these synergies. */ focus?: string[]; /** Plays only this tune. */ tune?: string; /** What to do with parts; by default the first suggestion. */ weld?: 'never' | 'random' } = {}) {
     this.rng = new Rng(`${run.seed}/bot`);
   }
 
@@ -27,6 +27,7 @@ export class Bot {
     if (run.world.tick % 15 === 0) {
       this.shop();
       this.music();
+      this.weld();
     }
     if (run.world.tick % 5 === 0) this.think();
     run.step(this.moveX, this.moveY);
@@ -53,6 +54,16 @@ export class Bot {
     else if (run.bossAwake && w.hazards.some((h) => h.warn && Math.hypot(h.x - w.heroX, h.y - w.heroY) < h.radius + 60)) play('march');
     else if (foes > 0 && (hp < max * 0.5 || (w.hero >= 0 && w.hp[w.hero]! < w.maxHp[w.hero]! * (run.bossAwake ? 0.9 : 0.7)))) play('march');
     else play('reel');
+  }
+
+  private weld(): void {
+    const { run } = this;
+    if (this.opts.weld === 'never') return;
+    while (run.hold.length) {
+      const free = run.squad.filter((m) => run.freeSlots(m) > 0);
+      if (!free.length) return;
+      run.weld((this.opts.weld === 'random' ? this.rng.pick(free) : run.suggested[0]!).uid);
+    }
   }
 
   private shop(): void {

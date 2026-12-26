@@ -131,9 +131,12 @@ export function iconUrl(id: string): string {
   if (!url && art) {
     const { x, y, w, h } = art.frame;
     const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    c.getContext('2d')!.drawImage(artSheet(), x, y, w, h, 0, 0, w, h);
+    const k = world().pixel ? 6 : 1; // enlarged pixels stay crisp when a menu scales the picture
+    c.width = w * k;
+    c.height = h * k;
+    const g = c.getContext('2d')!;
+    g.imageSmoothingEnabled = k === 1;
+    g.drawImage(artSheet(), x, y, w, h, 0, 0, w * k, h * k);
     icons.set(key, (url = c.toDataURL()));
   }
   if (!url) {

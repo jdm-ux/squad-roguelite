@@ -1,4 +1,4 @@
-import { ALLY, ENEMY, Ev, GRID_CELL, MAX_ACTIONS, MAX_ENTITIES, MAX_EVENTS, MAX_RADIUS, MAX_SHOTS, TICK_RATE } from './constants';
+import { ALLY, ENEMY, Ev, GRID_CELL, MAX_ACTIONS, MAX_ENTITIES, MAX_EVENTS, MAX_RADIUS, MAX_SHOTS, PART_SLOTS, TICK_RATE } from './constants';
 import type { Content, UnitDef } from './content';
 import { FlowField } from './flow';
 import { Grid } from './grid';
@@ -76,9 +76,14 @@ export class World {
   readonly detourX = new Float32Array(MAX_ENTITIES);
   readonly detourY = new Float32Array(MAX_ENTITIES);
   readonly detourUntil = new Int32Array(MAX_ENTITIES);
-  /** Merge level, 1 and up. */
   /** 1 for wisps raised from slain enemies. */
   readonly riser = new Uint8Array(MAX_ENTITIES);
+  /** Welded parts: index + 1 into content.parts, 0 for an empty slot. Filled from the first slot on. */
+  readonly parts = new Uint8Array(MAX_ENTITIES * PART_SLOTS);
+  readonly partReadyAt = new Int32Array(MAX_ENTITIES * PART_SLOTS);
+  readonly partHaste = new Float32Array(MAX_ENTITIES).fill(1);
+  readonly partArmor = new Float32Array(MAX_ENTITIES);
+  /** Merge level, 1 and up. */
   readonly tier = new Uint8Array(MAX_ENTITIES);
   /** Multiplies damage and healing. */
   readonly power = new Float32Array(MAX_ENTITIES);
@@ -131,6 +136,9 @@ export class World {
   readonly evX = new Float32Array(MAX_EVENTS);
   readonly evY = new Float32Array(MAX_EVENTS);
   readonly evSize = new Float32Array(MAX_EVENTS);
+  /** Far end of things drawn as a line (claws and lightning). */
+  readonly evX2 = new Float32Array(MAX_EVENTS);
+  readonly evY2 = new Float32Array(MAX_EVENTS);
   readonly evDef = new Uint16Array(MAX_EVENTS);
   readonly evFaction = new Uint8Array(MAX_EVENTS);
 
@@ -165,6 +173,8 @@ export class World {
   shieldPulseTicks = 7 * TICK_RATE;
   /** Minions that count toward squad size: not the hero, not temporary summons. */
   minions = 0;
+  /** Parts dropped by slain enemies, until the run collects them. */
+  readonly dropped: { part: number; x: number; y: number }[] = [];
   kills = 0;
   goldDropped = 0;
   readonly flow: FlowField;
@@ -241,6 +251,9 @@ export class World {
     this.pack[e] = -1;
     this.markedUntil[e] = this.shieldUntil[e] = this.burnUntil[e] = this.slowUntil[e] = this.stunUntil[e] = 0;
     this.shield[e] = 0;
+    this.parts.fill(0, e * PART_SLOTS, (e + 1) * PART_SLOTS);
+    this.partHaste[e] = 1;
+    this.partArmor[e] = 0;
     this.riser[e] = 0;
     this.seesHero[e] = 1;
     this.expiresAt[e] = def.lifetime ? this.tick + Math.round(def.lifetime * (faction === ALLY ? 1 + this.mods.summonLife : 1)) : 0;
@@ -266,6 +279,23 @@ export class World {
     this.radius[e] = Math.min(MAX_RADIUS, this.radius[e]! * size);
   }
 
+  /** Fix a part to a unit. Returns false when every slot is taken. */
+  weld(e: number, part: number): boolean {
+    for (let i = e * PART_SLOTS; i < (e + 1) * PART_SLOTS; i++) {
+      if (this.parts[i]) continue;
+      const p = this.content.parts[part]!;
+      this.parts[i] = part + 1;
+      this.partReadyAt[i] = this.tick + this.rng.int((p.actions[0]?.cooldown ?? 0) + 1);
+      const extra = this.maxHp[e]! * p.hp;
+      this.maxHp[e]! += extra;
+      this.hp[e]! += extra;
+      this.partHaste[e]! += p.haste;
+      this.partArmor[e] = 1 - (1 - this.partArmor[e]!) * (1 - p.armor);
+      return true;
+    }
+    return false;
+  }
+
   sleep(e: number, pack: number): void {
     this.awake[e] = 0;
     this.pack[e] = pack;
@@ -289,6 +319,9 @@ export class World {
     if (!quiet && this.faction[e] === ENEMY) {
       this.kills++;
       this.goldDropped += this.gold[e]!;
+      if (!this.content.defs[this.def[e]!]!.boss) {
+        for (let i = e * PART_SLOTS; i < (e + 1) * PART_SLOTS; i++) if (this.parts[i]) this.dropped.push({ part: this.parts[i]! - 1, x: this.x[e]!, y: this.y[e]! });
+      }
       if (this.gold[e]! > 0) this.emit(Ev.Gold, this.x[e]!, this.y[e]!, this.gold[e]!, this.def[e]!, ENEMY);
     }
     if (!quiet) this.lastWords(e);
@@ -408,6 +441,7 @@ export class World {
       if (m.dodge > 0 && !overTime && this.rng.next() < m.dodge) return;
       amount *= 1 - m.armor;
     }
+    if (this.partArmor[e]! > 0) amount *= 1 - this.partArmor[e]!;
     if (!overTime) this.lastHitTick[e] = this.tick;
     if (!this.awake[e]) this.wake(e);
     if (this.tick < this.markedUntil[e]!) amount *= 1 + this.mods.heroMark;
@@ -469,6 +503,14 @@ export class World {
     this.evSize[i] = size;
     this.evDef[i] = def;
     this.evFaction[i] = faction;
+  }
+
+  /** Something that reaches from one place to another. */
+  emitLine(type: number, x: number, y: number, x2: number, y2: number, faction: number): void {
+    if (this.eventCount >= MAX_EVENTS) return;
+    this.evX2[this.eventCount] = x2;
+    this.evY2[this.eventCount] = y2;
+    this.emit(type, x, y, 0, 0, faction);
   }
 
   /** Whoever shows events calls this after reading them. */

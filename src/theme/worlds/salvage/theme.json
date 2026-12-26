@@ -1,0 +1,147 @@
+{
+ "view": 600,
+ "pixel": 2.4,
+ "floor": "deck",
+ "colors": {
+  "background": "#080914",
+  "void": "#080914",
+  "floorA": "#2c3759",
+  "floorB": "#28324f",
+  "wall": "#8fa5c8",
+  "wallTop": "#161c33",
+  "allyBar": "#6ff2de",
+  "enemyBar": "#ff4fa0",
+  "barBack": "#080914",
+  "heal": "#6ff2de",
+  "taunt": "#ffd35a",
+  "ring": "#ffd35a",
+  "hit": "#6f78a8",
+  "allyShot": "#ffd35a",
+  "enemyShot": "#ff4fa0",
+  "leash": "#8fa5c8",
+  "uiPanel": "#0b0d1e",
+  "uiText": "#e8ecf5",
+  "uiMuted": "#a3b0cc",
+  "uiButton": "#1a2140",
+  "uiAccent": "#ffd35a",
+  "uiGood": "#6ff2de",
+  "uiBad": "#ff7ab8",
+  "gold": "#ffd35a",
+  "danger": "#ff4f6a",
+  "exit": "#6ff2de",
+  "rare": "#ff8a2c",
+  "mapFloor": "#46568a",
+  "mapEnemy": "#ff4fa0",
+  "blast": "#ff9a4a",
+  "burn": "#ff8a2c",
+  "slow": "#8fdcff",
+  "shield": "#6ff2de",
+  "zone": "#ff7a2c",
+  "grab": "#ffe07a",
+  "arc": "#a8fff0",
+  "warden": "#b9c9e0",
+  "fighter": "#ff8074",
+  "marksman": "#ffd35a",
+  "mystic": "#6ff2de",
+  "steady": "#d9b48a",
+  "swift": "#a8e08a",
+  "ember": "#ff9a4a",
+  "spirit": "#c4a8ff"
+ },
+ "sprites": {
+  "guard": {
+   "color": "#8fa5c8"
+  },
+  "ward": {
+   "color": "#8fa5c8"
+  },
+  "blade": {
+   "color": "#8fa5c8"
+  },
+  "breaker": {
+   "color": "#8fa5c8"
+  },
+  "torch": {
+   "color": "#8fa5c8"
+  },
+  "bow": {
+   "color": "#8fa5c8"
+  },
+  "lobber": {
+   "color": "#8fa5c8"
+  },
+  "chill": {
+   "color": "#8fa5c8"
+  },
+  "mender": {
+   "color": "#8fa5c8"
+  },
+  "caller": {
+   "color": "#8fa5c8"
+  },
+  "wisp": {
+   "color": "#8fa5c8"
+  },
+  "hulk": {
+   "color": "#8fa5c8"
+  },
+  "captain": {
+   "color": "#ff9a4a"
+  },
+  "grunt": {
+   "color": "#ff4fa0"
+  },
+  "runner": {
+   "color": "#ff4fa0"
+  },
+  "spitter": {
+   "color": "#ff4fa0"
+  },
+  "brute": {
+   "color": "#e05a6a"
+  },
+  "colossus": {
+   "color": "#e8545a"
+  },
+  "chest": {
+   "color": "#ffd35a"
+  },
+  "cache": {
+   "color": "#dd9f2c"
+  },
+  "recruit": {
+   "color": "#6ff2de"
+  },
+  "shrine": {
+   "color": "#ff4fa0"
+  },
+  "exit": {
+   "color": "#6ff2de"
+  },
+  "part": {
+   "color": "#ff8a2c"
+  }
+ },
+ "fx": {
+  "glow": {
+   "frame": "burst",
+   "size": 3,
+   "tint": true
+  },
+  "bones": {
+   "frame": "scrap",
+   "size": 3,
+   "tint": false
+  },
+  "cross": {
+   "frame": "heal",
+   "size": 12,
+   "tint": false
+  },
+  "coins": {
+   "frame": "coin",
+   "size": 12,
+   "tint": false
+  }
+ }
+}

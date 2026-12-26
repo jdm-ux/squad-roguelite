@@ -3,12 +3,13 @@ import strings from './strings.json';
 
 import type { ArtFrame, SpriteTheme, WorldTheme } from './types';
 import { dance } from './worlds/dance';
+import { salvage } from './worlds/salvage';
 
 export type * from './types';
 
 /** The plain world is the fallback for everything a world does not define. */
 const plain: WorldTheme = { id: 'plain', view: 720, floor: 'plain' };
-export const worldThemes: readonly WorldTheme[] = [dance, plain];
+export const worldThemes: readonly WorldTheme[] = [salvage, dance, plain];
 
 /** The colors of the current world. The object stays the same, its values change. */
 export const colors = { ...theme.colors };

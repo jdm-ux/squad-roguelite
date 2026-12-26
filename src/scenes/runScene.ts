@@ -7,6 +7,7 @@ import type { World } from '../core/world';
 import { InputRouter, type Command } from '../input/input';
 import { buildShapeAtlas } from '../render/shapes';
 import { loadArt } from '../render/art';
+import { aim, fitScreen } from '../render/screen';
 import { WorldView } from '../render/worldView';
 import { colors, useWorld, world } from '../theme';
 import { dressUi } from '../ui/dom';
@@ -29,7 +30,7 @@ export class RunScene extends Phaser.Scene {
   private accumulator = 0;
   private lastFrame = 0;
   private paused = false;
-  private zoom = 1;
+  private wheel = 0;
   private camX = 0;
   private camY = 0;
   private hudAt = 0;
@@ -41,6 +42,7 @@ export class RunScene extends Phaser.Scene {
 
   create(): void {
     buildShapeAtlas(this);
+    fitScreen(this.game);
     this.router = new InputRouter(this);
     this.view = new WorldView(this);
     const ui = document.getElementById('ui')!;
@@ -56,6 +58,7 @@ export class RunScene extends Phaser.Scene {
   private changeWorld(id: string): void {
     useWorld(id);
     dressUi();
+    fitScreen(this.game);
     this.cameras.main.setBackgroundColor(colors.background);
     loadArt(this, () => this.showTitle());
   }
@@ -93,6 +96,8 @@ export class RunScene extends Phaser.Scene {
       buy: (i) => this.command(`buy${i + 1}` as Command),
       reroll: () => this.command('reroll'),
       sell: (uid) => this.run?.sell(uid),
+      weld: (uid) => this.run?.weld(uid),
+      strip: (uid) => this.run?.strip(uid),
       leave: () => this.command('leave'),
       tune: (i) => this.command(`tune${i + 1}` as Command),
       resume: () => this.setPaused(false),
@@ -112,7 +117,7 @@ export class RunScene extends Phaser.Scene {
     if (c === 'reroll') run.reroll();
     else if (c === 'leave') {
       if (!this.paused) run.leave();
-    } else if (c.startsWith('tune')) run.play(Number(c.slice(4)) - 1);
+    } else if (c.startsWith('tune')) run.order(Number(c.slice(4)) - 1);
     else run.buy(Number(c.slice(3)) - 1);
     this.hudAt = 0;
   }
@@ -128,7 +133,7 @@ export class RunScene extends Phaser.Scene {
     if (this.router.takePause()) this.setPaused(!this.paused);
     for (const c of this.router.takeCommands()) this.command(c);
     const wheel = this.router.takeZoom();
-    if (wheel) this.zoom = Phaser.Math.Clamp(this.zoom * 1.1 ** wheel, 0.6, 1.6);
+    if (wheel) this.wheel = Phaser.Math.Clamp(this.wheel + wheel, -5, 5);
 
     const live = !this.paused && run.state === 'playing';
     const dt = live ? real : 0;
@@ -193,14 +198,11 @@ export class RunScene extends Phaser.Scene {
 
   private moveCamera(real: number): void {
     const cam = this.cameras.main;
-    const { height } = this.scale;
     const hero = this.view.heroPosition(this.accumulator / DT);
     const k = 1 - Math.exp(-real * 9);
     this.camX += (hero.x - this.camX) * k;
     this.camY += (hero.y - this.camY) * k;
-    const zoom = (height / (world().view ?? 720)) * this.zoom;
-    cam.setZoom(zoom);
     // the shop covers the bottom edge, so the hero sits a little above centre
-    cam.centerOn(this.camX, this.camY + (height * 0.085) / zoom);
+    aim(cam, this.game, this.camX, this.camY, hero, this.wheel, 0.085);
   }
 }

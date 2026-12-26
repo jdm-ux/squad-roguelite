@@ -1,9 +1,10 @@
 import Phaser from 'phaser';
-import { ALLY, Ev, MAX_ENTITIES } from '../core/constants';
+import { ALLY, Ev, MAX_ENTITIES, PART_SLOTS } from '../core/constants';
 import type { World } from '../core/world';
 import type { Thing } from '../core/run';
 import { artOf, colors, hex, spriteFor, world as worldTheme } from '../theme';
 import { artKey } from './art';
+import { BAYER, paintDeck } from './floors/deck';
 import { paintChurchyard } from './floors/churchyard';
 import { paintPlain, type Point } from './floors/plain';
 import { ATLAS, PX_SIZE, SHAPE_RADIUS, TURNS } from './shapes';
@@ -14,8 +15,9 @@ interface Look {
   frame: string; tint: number; flash: number; bar: boolean; scale: number; turns: boolean;
   /** Mostly black art: a hit has to light it up, a tint would not show. */
   dark?: boolean;
-  /** Art worlds only: frames by tier and dance step. */
+  /** Art worlds only: frames by tier and dance step, and where parts sit, by tier. */
   steps: [string, string][];
+  spots: [number, number][][];
 }
 interface Fx { img: Img; life: number; max: number; from: number; to: number; alpha: number; rise: number; chase: boolean; x: number; y: number }
 
@@ -23,8 +25,10 @@ const MAX_FX = 256;
 const BAR_H = 3;
 /** Enemies at least this large show a health bar. */
 const BIG = 16;
-/** Side of a painted piece of floor, in world pixels. */
-const CHUNK = 1024;
+/** Side of a painted piece of floor, in world pixels. A whole number of art pixels (2.4). */
+const CHUNK = 1152;
+/** The darkness of pixel worlds, in art pixels: large enough for a wide screen zoomed out. */
+const GLOOM = { key: 'gloom', w: 960, h: 480, clear: 74, full: 185, dark: 0.6 };
 const HERO_DEPTH = 1e6;
 /** Rings lie on the ground when figures stand upright. */
 const FLAT = 0.6;
@@ -32,12 +36,24 @@ const FLAT = 0.6;
 /** Draws a World. Reads it, never changes it. All images are pooled. */
 export class WorldView {
   showLeash = false;
+  /** Light falls off around the hero (pixel worlds). */
+  gloomy = true;
   private world!: World;
   private looks: Look[] = [];
   private floor: { key: string; img: Img }[] = [];
   private floors = 0;
   /** The current world has pictures: figures stand upright, overlap by depth and dance. */
   private art = false;
+  /** World pixels per art pixel, or 0. Everything is then placed on that grid. */
+  private pixel = 0;
+  private readonly gloom: Img;
+  private readonly lines: Phaser.GameObjects.Graphics;
+  private reaches: { x: number; y: number; x2: number; y2: number; age: number; grab: boolean; img: Img | null }[] = [];
+  private source: Thing[] = [];
+  /** Pixel worlds draw rings square by square; a smooth ring would look out of place. */
+  private rings: { x: number; y: number; from: number; to: number; tint: number; age: number; max: number }[] = [];
+  /** Welded parts, PART_SLOTS per unit. */
+  private readonly partImgs: (Img | undefined)[] = [];
   /** Counts beats of the tune; whole numbers are the moments feet land. */
   private beat = 0;
   private tuneId = '';
@@ -75,6 +91,8 @@ export class WorldView {
     this.leash = scene.add.graphics();
     this.heroRing = scene.add.image(0, 0, ATLAS, 'ring').setAlpha(0.8);
     this.unitLayer = scene.add.layer();
+    this.gloom = scene.add.image(0, 0, ATLAS, 'px').setVisible(false);
+    this.lines = scene.add.graphics();
     this.barLayer = scene.add.layer();
     this.shotLayer = scene.add.layer();
     this.fxLayer = scene.add.layer();
@@ -84,6 +102,14 @@ export class WorldView {
     this.world = world;
     const theme = worldTheme();
     this.art = !!theme.art;
+    this.pixel = theme.pixel ?? 0;
+    if (this.pixel) this.makeGloom();
+    this.gloom.setVisible(this.pixel > 0);
+    for (const r of this.reaches) r.img?.destroy();
+    this.reaches = [];
+    this.rings = [];
+    this.lines.clear();
+    for (const p of this.partImgs) p?.setVisible(false);
     this.pulses = [];
     this.heroRing.setTint(hex(colors.ring));
     this.looks = world.content.defs.map((d) => {
@@ -93,12 +119,13 @@ export class WorldView {
         const at = (tier: number, step: string) => (artOf(`${d.id}${tier}${step}`) ? `${d.id}${tier}${step}` : `${d.id}1${step}`);
         const k = artOf(`${d.id}1a`)?.k ?? 1;
         return {
-          frame: '', tint: hex(s.color), flash: d.boss ? blend(0, hex(colors.hit), 0.3) : hex(enemy ? colors.hit : colors.danger), bar: !d.boss && (d.radius >= BIG || !enemy), dark: enemy,
-          scale: ((s.height ?? d.radius * 5.2) / 100) / k, turns: false, steps: [1, 2, 3].map((t) => [at(t, 'a'), at(t, 'b')]),
+          frame: '', tint: hex(s.color), flash: d.boss || (this.pixel && d.radius >= BIG) ? blend(0, hex(colors.hit), 0.3) : hex(enemy ? colors.hit : colors.danger), bar: !d.boss && (d.radius >= BIG || !enemy), dark: enemy,
+          scale: this.pixel || ((s.height ?? d.radius * 5.2) / 100) / k, turns: false, steps: [1, 2, 3].map((t) => [at(t, 'a'), at(t, 'b')]),
+          spots: [1, 2, 3].map((t) => theme.spots?.[`${d.id}${t}`] ?? theme.spots?.[`${d.id}1`] ?? []),
         };
       }
       return {
-        steps: [],
+        steps: [], spots: [],
         frame: s.shape, tint: hex(s.color), flash: blend(hex(s.color), hex(colors.hit), d.boss ? 0.15 : 0.55),
         // small enemies die fast; bars over all of them would hide the crowd
         bar: d.radius >= BIG || !world.content.enemies.includes(d),
@@ -113,13 +140,14 @@ export class WorldView {
     this.things = things.map((thing) => {
       const look = spriteFor(thing.kind);
       if (this.art) {
-        const img = this.make(this.unitLayer).setTexture(artKey(), thing.kind).setPosition(thing.x, thing.y + 14).setDepth(thing.y + 4);
-        return { thing, img: img.setScale((look.height ?? 60) / 100 / artOf(thing.kind)!.k).setVisible(true) };
+        const img = this.make(this.unitLayer).setTexture(artKey(), thing.kind).setPosition(this.snap(thing.x), this.snap(thing.y + 14)).setDepth(thing.y + 4);
+        return { thing, img: img.setScale(this.pixel || (look.height ?? 60) / 100 / artOf(thing.kind)!.k).setVisible(true) };
       }
       const img = this.make(this.thingLayer).setFrame(look.shape).setTint(hex(look.color)).setPosition(thing.x, thing.y);
       return { thing, img: img.setVisible(true) };
     });
-    this.drawFloor(centers, theme.floor === 'churchyard' ? paintChurchyard : paintPlain, this.art ? 1.5 : 1);
+    this.source = things;
+    this.drawFloor(centers, theme.floor === 'deck' ? paintDeck : theme.floor === 'churchyard' ? paintChurchyard : paintPlain, this.pixel ? 1 / this.pixel : this.art ? 1.5 : 1);
   }
 
   /** The tune whose beat the squad dances to. */
@@ -152,6 +180,13 @@ export class WorldView {
         case Ev.Gold: this.addFx('coins', x, y, hex(colors.gold), 0.28, 0.2, 1, 0.6, 0, true); break;
         case Ev.Leap: this.addFx('glow', x, y, this.looks[w.evDef[i]!]!.tint, s * 2, s * 0.5, 0.8, 0.3); break;
         case Ev.Shield: this.addFx('ring', x, y, hex(colors.shield), s * 0.3, s, 0.7, 0.35); break;
+        case Ev.Grab: case Ev.Arc: {
+          const grab = w.evType[i] === Ev.Grab;
+          const img = grab && artOf('part_claw') ? this.scene.make.image({ key: artKey(), frame: 'part_claw' }, false) : null;
+          if (img) this.fxLayer.add(img.setScale(this.pixel || 1));
+          this.reaches.push({ x, y: y - 24, x2: w.evX2[i]!, y2: w.evY2[i]! - 14, age: 0, grab, img });
+          break;
+        }
         case Ev.Merge: this.addFx('ring', x, y, hex(colors.gold), s, s * 5, 1, 0.6); this.addFx('glow', x, y, hex(colors.gold), s * 5, s * 2, 1, 0.5); break;
         case Ev.ShotHit: this.addFx('glow', x, y, hex(colors.hit), s * 2, s * 3.5, 0.6, 0.12); break;
       }
@@ -166,6 +201,11 @@ export class WorldView {
     this.drawUnits(alpha);
     this.drawShots(alpha);
     this.drawFx(dt, alpha);
+    this.drawReaches(dt);
+    if (this.pixel) {
+      const h = this.heroPosition(alpha);
+      this.gloom.setPosition(this.snap(h.x), this.snap(h.y)).setVisible(this.gloomy);
+    }
     this.drawLeash(alpha);
   }
 
@@ -196,6 +236,7 @@ export class WorldView {
       const guard = this.shields[e]!;
       if (e >= w.high || !w.alive[e]) {
         if (img.visible) {
+          this.hideParts(e);
           img.visible = back.visible = fill.visible = pip.visible = guard.visible = false;
         }
         continue;
@@ -205,7 +246,8 @@ export class WorldView {
       if (this.shownGen[e] !== w.gen[e]) {
         this.shownGen[e] = w.gen[e]!;
         this.flashing[e] = 0;
-        const scale = look.scale * (w.radius[e]! / w.content.defs[def]!.radius);
+        // pixel art has a drawing of its own for every size, so its pixels are never stretched
+        const scale = this.pixel ? look.scale : look.scale * (w.radius[e]! / w.content.defs[def]!.radius);
         if (this.art) {
           this.step[e] = 2; // neither step yet, so the first draw sets one
           img.setTexture(artKey(), look.steps[0]![0]).setTint(0xffffff).setTintMode(Phaser.TintModes.MULTIPLY).setScale(scale);
@@ -221,7 +263,10 @@ export class WorldView {
       const lunge = sinceAct < 5 ? Math.sin((sinceAct / 5) * Math.PI) * 5 : 0;
       x += w.aimX[e]! * lunge;
       y += w.aimY[e]! * lunge;
-      if (this.art) this.pose(e, img, look, x, y, sinceAct);
+      if (this.art) {
+        this.pose(e, img, look, x, y, sinceAct);
+        this.drawParts(e, img, look);
+      }
       else img.setPosition(x, y);
       img.visible = true;
       img.alpha = w.awake[e] ? 1 : 0.5;
@@ -253,14 +298,23 @@ export class WorldView {
       back.visible = fill.visible = showBar;
       if (showBar) {
         const r = w.radius[e]!;
+        if (this.pixel) {
+          const p = this.pixel;
+          const n = Math.max(5, Math.round((r * 1.8) / p));
+          const left = this.snap(x) - Math.floor(n / 2) * p;
+          const top = this.snap(y + r * 0.55) + p * 2;
+          back.setOrigin(0, 0).setPosition(left - p, top - p).setScale(((n + 2) * p) / PX_SIZE, (p * 3) / PX_SIZE);
+          fill.setOrigin(0, 0).setPosition(left, top).setScale((Math.max(1, Math.ceil(n * f)) * p) / PX_SIZE, p / PX_SIZE);
+          continue;
+        }
         const width = r * 1.8;
         const by = this.art ? y + r * 0.55 + 5 : y - r - 7; // under the feet, clear of the faces behind
-        back.setPosition(x, by).setScale((width + 2) / PX_SIZE, (BAR_H + 2) / PX_SIZE);
-        fill.setPosition(x - width / 2, by).setScale((width * Math.max(0, f)) / PX_SIZE, BAR_H / PX_SIZE);
+        back.setOrigin(0.5).setPosition(x, by).setScale((width + 2) / PX_SIZE, (BAR_H + 2) / PX_SIZE);
+        fill.setOrigin(0, 0.5).setPosition(x - width / 2, by).setScale((width * Math.max(0, f)) / PX_SIZE, BAR_H / PX_SIZE);
       }
     }
     const hero = this.heroPosition(alpha);
-    this.heroRing.setPosition(hero.x, hero.y + (this.art ? 5 : 0)).setVisible(w.hero >= 0);
+    this.heroRing.setPosition(this.snap(hero.x), this.snap(hero.y + (this.art ? 5 : 0))).setVisible(w.hero >= 0);
     const s = (w.heroDef.radius + (this.art ? 14 : 9)) / SHAPE_RADIUS;
     this.heroRing.setScale(s, this.art ? s * FLAT : s);
   }
@@ -275,12 +329,13 @@ export class WorldView {
         continue;
       }
       img.visible = true;
-      img.setPosition(lerp(w.shotPx[s]!, w.shotX[s]!, alpha), lerp(w.shotPy[s]!, w.shotY[s]!, alpha));
+      // pixel figures stand on their feet, so shots fly at chest height
+      img.setPosition(this.snap(lerp(w.shotPx[s]!, w.shotX[s]!, alpha)), this.snap(lerp(w.shotPy[s]!, w.shotY[s]!, alpha) - (this.pixel ? 15 : 0)));
       if (this.art) {
         const ally = w.shotFaction[s] === ALLY;
         const frame = !ally ? 'ember' : w.shotFromHero[s] ? 'note' : w.shotSplash[s]! > 0 ? 'fireskull' : 'arrow';
         if (img.frame.name !== frame) img.setTexture(artKey(), frame).setTint(0xffffff);
-        img.setScale((ally ? 0.2 + w.shotRadius[s]! * 0.05 : (w.shotRadius[s]! * 1.5) / 13) / artOf(frame)!.k);
+        img.setScale(this.pixel || (ally ? 0.2 + w.shotRadius[s]! * 0.05 : (w.shotRadius[s]! * 1.5) / 13) / artOf(frame)!.k);
         img.rotation = frame === 'arrow' || frame === 'fireskull' ? Math.atan2(w.shotVy[s]!, w.shotVx[s]!) : 0;
         continue;
       }
@@ -292,6 +347,10 @@ export class WorldView {
   }
 
   private addFx(frame: string, x: number, y: number, tint: number, from: number, to: number, alpha: number, seconds: number, rise = 0, chase = false): void {
+    if (this.pixel && frame === 'ring') {
+      if (this.rings.length < 24) this.rings.push({ x, y, from: (from * 29) / this.pixel, to: (to * 29) / this.pixel, tint, age: 0, max: seconds });
+      return;
+    }
     let f = this.fxFree.pop();
     if (!f) {
       if (this.fx.length >= MAX_FX) return;
@@ -303,6 +362,7 @@ export class WorldView {
       from *= k;
       to *= k;
       if (!look.tint) tint = 0xffffff;
+      if (this.pixel) [from, to] = [this.grain(from), this.grain(to)];
       f.img.setTexture(artKey(), look.frame);
     } else f.img.setTexture(ATLAS, frame).setOrigin(0.5);
     f.life = 0;
@@ -336,7 +396,8 @@ export class WorldView {
         this.retire(i);
         continue;
       }
-      f.img.setScale(lerp(f.from, f.to, k)).setAlpha(f.alpha * (1 - k));
+      const size = lerp(f.from, f.to, k);
+      f.img.setScale(this.pixel && f.img.texture.key === artKey() ? this.grain(size) : size).setAlpha(f.alpha * (1 - k));
       f.img.y -= f.rise * dt;
       if (f.chase) f.img.setAlpha(1).setPosition(lerp(f.x, hero.x, k * k), lerp(f.y, hero.y, k * k));
     }
@@ -374,7 +435,9 @@ export class WorldView {
       g.fillStyle(hex(colors.danger), 0.3).fillCircle(h.x, h.y, h.radius * k);
       g.lineStyle(2, hex(colors.danger), 0.9).strokeCircle(h.x, h.y, h.radius);
     }
+    while (this.things.length < this.source.length) this.things.push(this.addPart(this.source[this.things.length]!));
     for (const { thing, img } of this.things) {
+      if (thing.kind === 'part') img.y = this.snap(thing.y + 8 + Math.sin(this.time * 4 + thing.x) * 4);
       img.visible = !thing.used;
       if (thing.used || this.art) continue;
       const pulse = 1 + Math.sin(this.time * 3) * 0.06;
@@ -403,7 +466,7 @@ export class WorldView {
         g.translate(-x0, -y0);
         paint(g, map, centers, { x0, y0, x1, y1 });
         tex.refresh();
-        if (!this.art) tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
+        if (!this.art || this.pixel) tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
         const img = this.scene.make.image({ key }, false).setOrigin(0, 0).setPosition(x0, y0).setScale(1 / detail);
         this.groundLayer.add(img);
         this.floor.push({ key, img });
@@ -416,9 +479,10 @@ export class WorldView {
     for (const p of this.pulses) p.age += dt / 0.9;
     this.pulses = this.pulses.filter((p) => p.age < 1);
     const tune = worldTheme().tunes?.[this.tuneId];
+    if (!tune) return;
     const before = Math.floor(this.beat);
     this.beat += dt * ((tune?.beatsPerMinute ?? 100) / 60);
-    if (!tune || Math.floor(this.beat) === before || this.world.hero < 0) return;
+    if (Math.floor(this.beat) === before || this.world.hero < 0) return;
     const color = hex(tune.color);
     this.pulses.push({ age: 0, color, reach: tune.reach });
     const { x, y } = this.heroPosition(1);
@@ -436,7 +500,10 @@ export class WorldView {
     const boss = w.content.defs[w.def[e]!]!.boss;
     let hop = 0;
     let step = 0;
-    if (w.tick >= w.stunUntil[e]! && w.awake[e]) {
+    if (this.pixel) {
+      // the two drawings hold the whole walk; standing machines idle slowly
+      if (w.tick >= w.stunUntil[e]! && w.awake[e]) step = Math.floor(this.time * (moving ? (boss ? 3 : 7) : ally ? 1.6 : 1) + e * 0.37) & 1;
+    } else if (w.tick >= w.stunUntil[e]! && w.awake[e]) {
       // the dead dance all the time; the living only walk
       const beat = ally ? this.beat : moving ? this.time * (boss ? 2.4 : 5) + e * 0.37 : 0;
       const k = beat % 1;
@@ -450,8 +517,120 @@ export class WorldView {
     img.flipX = this.side[e]! < 0;
     if (img.flipX) img.originX = 1 - img.frame.pivotX;
     else img.originX = img.frame.pivotX;
-    img.setPosition(x, y + w.radius[e]! * 0.55 - hop);
+    img.setPosition(this.snap(x), this.snap(y + w.radius[e]! * 0.55 - hop));
     img.setDepth(e === w.hero ? HERO_DEPTH : y); // whom you steer is never hidden in the crowd
+  }
+
+  private snap(v: number): number { return this.pixel ? Math.round(v / this.pixel) * this.pixel : v; }
+  /** Nearest scale at which effect pixels are whole or half art pixels. */
+  private grain(scale: number): number { return Math.max(0.5, Math.round((scale / this.pixel) * 2) / 2) * this.pixel; }
+
+  private hideParts(e: number): void {
+    for (let i = e * PART_SLOTS; i < (e + 1) * PART_SLOTS; i++) if (this.partImgs[i]) this.partImgs[i]!.visible = false;
+  }
+
+  /** Whatever is welded on moves with the body and is drawn just in front of it. */
+  private drawParts(e: number, body: Img, look: Look): void {
+    const w = this.world;
+    const spots = look.spots[w.tier[e]! - 1] ?? [];
+    for (let i = 0; i < PART_SLOTS; i++) {
+      const slot = e * PART_SLOTS + i;
+      const id = w.parts[slot]!;
+      let img = this.partImgs[slot];
+      if (!id || !spots[i]) {
+        if (img) img.visible = false;
+        continue;
+      }
+      if (!img) this.partImgs[slot] = img = this.make(this.unitLayer);
+      const frame = `part_${w.content.parts[id - 1]!.id}`;
+      if (img.frame.name !== frame) img.setTexture(artKey(), frame).setScale(this.pixel || 1);
+      const s = this.pixel || 1;
+      const side = this.side[e]!;
+      img.flipX = side < 0;
+      img.originX = side < 0 ? 1 - img.frame.pivotX : img.frame.pivotX;
+      img.setPosition(body.x + spots[i]![0] * side * s, body.y + (spots[i]![1] - (this.step[e] === 1 ? 1 : 0)) * s);
+      img.setDepth(body.depth + 0.01 * (i + 1));
+      img.alpha = body.alpha;
+      img.visible = true;
+    }
+  }
+
+  private addPart(thing: Thing): { thing: Thing; img: Img } {
+    const id = this.world.content.parts[thing.part!]!.id;
+    const img = this.make(this.unitLayer).setTexture(artKey(), `part_${id}`).setScale(this.pixel || 1);
+    img.setPosition(this.snap(thing.x), this.snap(thing.y)).setDepth(thing.y + 20).setVisible(true);
+    return { thing, img };
+  }
+
+  /** Claws on cables and lightning. */
+  private drawReaches(dt: number): void {
+    const g = this.lines.clear();
+    const thin = this.pixel || 2;
+    for (const r of this.reaches) {
+      r.age += dt / (r.grab ? 0.45 : 0.22);
+      if (r.age >= 1) {
+        r.img?.destroy();
+        continue;
+      }
+      if (r.grab) {
+        // out fast, then back with the catch
+        const k = r.age < 0.25 ? r.age / 0.25 : 1 - (r.age - 0.25) / 0.75;
+        const x = lerp(r.x, r.x2, k), y = lerp(r.y, r.y2, k);
+        g.lineStyle(thin, hex(colors.grab), 1).lineBetween(r.x, r.y, x, y);
+        r.img?.setPosition(this.snap(x), this.snap(y + 18));
+        continue;
+      }
+      const n = Math.max(2, Math.round(Math.hypot(r.x2 - r.x, r.y2 - r.y) / 16));
+      const zig = (i: number) => (i === 0 || i === n ? 0 : (((i * 7919 + Math.floor(r.age * 4) * 104729) % 17) - 8) * 1.6);
+      for (const [width, color, a] of [[thin * 3, colors.arc, 0.35], [thin, '#ffffff', 1]] as const) {
+        g.lineStyle(width, hex(color), a * (1 - r.age * 0.6)).beginPath();
+        for (let i = 0; i <= n; i++) {
+          const x = lerp(r.x, r.x2, i / n) + zig(i), y = lerp(r.y, r.y2, i / n) + zig(i + 3) * (i % n ? 1 : 0);
+          if (i) g.lineTo(x, y);
+          else g.moveTo(x, y);
+        }
+        g.strokePath();
+      }
+    }
+    this.reaches = this.reaches.filter((r) => r.age < 1);
+    const p = this.pixel;
+    for (const r of this.rings) {
+      r.age += dt / r.max;
+      const a = lerp(r.from, r.to, Math.min(1, r.age)), b = a * 0.72;
+      g.fillStyle(r.tint, Math.max(0, 1 - r.age) * 0.9);
+      const cx = this.snap(r.x), cy = this.snap(r.y);
+      const n = Math.min(160, Math.ceil(a * 5));
+      for (let i = 0; i < n; i++) {
+        const t = (i / n) * Math.PI * 2;
+        g.fillRect(cx + Math.round(Math.cos(t) * a) * p, cy + Math.round(Math.sin(t) * b) * p, p, p);
+      }
+    }
+    this.rings = this.rings.filter((r) => r.age < 1);
+  }
+
+  /** A lamp in the dark: clear around the hero, then darker in dithered steps. */
+  private makeGloom(): void {
+    const { key, w, h, clear, full, dark } = GLOOM;
+    if (!this.scene.textures.exists(key)) {
+      const tex = this.scene.textures.createCanvas(key, w, h)!;
+      const g = tex.getContext();
+      const data = g.createImageData(w, h);
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const d = Math.hypot(x - w / 2, (y - h / 2) * 1.3);
+          const k = Math.min(1, Math.max(0, (d - clear) / (full - clear)));
+          const i = (y * w + x) * 4;
+          data.data[i] = 8;
+          data.data[i + 1] = 9;
+          data.data[i + 2] = 24;
+          data.data[i + 3] = Math.min(1, Math.floor(k * 5 + BAYER[(y & 3) * 4 + (x & 3)]!) / 5) * dark * 255;
+        }
+      }
+      g.putImageData(data, 0, 0);
+      tex.refresh();
+      tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    }
+    this.gloom.setTexture(key).setOrigin(0.5).setScale(this.pixel);
   }
 
   private make(layer: Phaser.GameObjects.Layer): Img {

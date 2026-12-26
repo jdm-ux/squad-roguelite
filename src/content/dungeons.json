@@ -80,5 +80,85 @@
         ]
       }
     ]
+  },
+  {
+    "id": "hold",
+    "boss": "colossus",
+    "layout": {
+      "gridCols": 5,
+      "gridRows": 3,
+      "cellCols": 21,
+      "cellRows": 17,
+      "tile": 36,
+      "roomMin": 10,
+      "roomMax": 16,
+      "corridor": 3,
+      "loopChance": 0.5,
+      "pillarChance": 0.75
+    },
+    "danger": {
+      "seconds": 30,
+      "statStep": 0.06,
+      "waveEvery": 25,
+      "waveBudget": 7.0,
+      "waveBudgetStep": 3.5,
+      "waveGold": 0.5
+    },
+    "floors": [
+      {
+        "rooms": 9,
+        "roomBudget": 16.0,
+        "enemyPower": 1,
+        "enemies": {
+          "runner": 3,
+          "grunt": 4,
+          "spitter": 1
+        },
+        "chests": 2,
+        "recruits": 1,
+        "shrines": 1,
+        "caches": 6,
+        "cacheGold": [
+          3,
+          6
+        ]
+      },
+      {
+        "rooms": 10,
+        "roomBudget": 42.0,
+        "enemyPower": 1.75,
+        "enemies": {
+          "runner": 3,
+          "grunt": 4,
+          "spitter": 3
+        },
+        "chests": 2,
+        "recruits": 1,
+        "shrines": 1,
+        "caches": 6,
+        "cacheGold": [
+          4,
+          7
+        ]
+      },
+      {
+        "rooms": 11,
+        "roomBudget": 76.0,
+        "enemyPower": 3.3,
+        "enemies": {
+          "runner": 3,
+          "grunt": 4,
+          "spitter": 3
+        },
+        "chests": 2,
+        "recruits": 1,
+        "shrines": 1,
+        "caches": 6,
+        "cacheGold": [
+          5,
+          9
+        ]
+      }
+    ]
   }
 ]

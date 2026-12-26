@@ -1,4 +1,4 @@
-import type Phaser from 'phaser';
+import Phaser from 'phaser';
 import { artOf, world } from '../theme';
 
 /** Texture key of the current world's picture sheet. */
@@ -12,6 +12,7 @@ export function loadArt(scene: Phaser.Scene, done: () => void): void {
   const { art } = world();
   const key = artKey();
   const ready = () => {
+    if (art && world().pixel) scene.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
     sheet = art ? (scene.textures.get(key).getSourceImage() as CanvasImageSource) : null;
     done();
   };

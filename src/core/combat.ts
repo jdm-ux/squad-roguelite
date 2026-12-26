@@ -1,12 +1,15 @@
-import { ALLY, DT, ENEMY, Ev, MAX_ACTIONS, TOP_TIER } from './constants';
+import { ALLY, DT, ENEMY, Ev, MAX_ACTIONS, PART_SLOTS, TOP_TIER } from './constants';
 import { Act, type Action } from './content';
 import type { Mods } from './loot';
+import { KNOCK_DECAY } from './movement';
 import { found, neighbours } from './nearby';
 import type { World } from './world';
 
 /** Ticks to wait before re-checking an ability that found nothing to do. */
 const RETRY = 6;
 const HEAL_BELOW = 0.95;
+/** Lightning jumps this far from one victim to the next. */
+const JUMP = 95;
 
 /** Unit direction vectors for volleys, built without trigonometry (see DECISIONS). */
 const SPIN_COS = 0.9921147013144779; // 7.2 degrees: 50 steps to a circle
@@ -211,6 +214,57 @@ function act(w: World, e: number, a: Action): boolean {
       w.emit(Ev.Nova, w.x[e]!, w.y[e]!, a.radius, w.def[e]!, mine);
       return true;
     }
+    case Act.Grab: {
+      if (t < 0) return false;
+      const n = neighbours(w, theirs, x, y, a.range);
+      let far = -1;
+      let best = 80 * 80; // anything closer is already here
+      for (let i = 0; i < n; i++) {
+        const o = found[i]!;
+        const d = (w.x[o]! - x) ** 2 + (w.y[o]! - y) ** 2;
+        if (d <= best || o === w.hero || !w.awake[o] || w.content.defs[w.def[o]!]!.boss || !w.map.lineClear(x, y, w.x[o]!, w.y[o]!)) continue;
+        best = d;
+        far = o;
+      }
+      if (far < 0) return false;
+      const d = Math.sqrt(best);
+      const pull = ((d - w.radius[e]! - w.radius[far]!) * (1 - KNOCK_DECAY)) / DT / d;
+      w.emitLine(Ev.Grab, x, y, w.x[far]!, w.y[far]!, mine);
+      w.knockX[far] = (x - w.x[far]!) * pull;
+      w.knockY[far] = (y - w.y[far]!) * pull;
+      w.damage(far, power, x, y, 0);
+      w.afflict(far, bonus ? power * bonus.burn : 0, a.slow, a.stun);
+      return true;
+    }
+    case Act.Arc: {
+      if (t < 0 || (w.x[t]! - x) ** 2 + (w.y[t]! - y) ** 2 > a.range * a.range || !w.map.lineClear(x, y, w.x[t]!, w.y[t]!)) return false;
+      const hit = [t];
+      while (hit.length < a.count) {
+        const last = hit[hit.length - 1]!;
+        const n = neighbours(w, theirs, w.x[last]!, w.y[last]!, JUMP);
+        let next = -1;
+        let best = Infinity;
+        for (let i = 0; i < n; i++) {
+          const o = found[i]!;
+          const d = (w.x[o]! - w.x[last]!) ** 2 + (w.y[o]! - w.y[last]!) ** 2;
+          if (d >= best || !w.awake[o] || hit.includes(o)) continue;
+          best = d;
+          next = o;
+        }
+        if (next < 0) break;
+        hit.push(next);
+      }
+      let fx = x, fy = y;
+      for (const o of hit) {
+        const ox = w.x[o]!, oy = w.y[o]!;
+        w.emitLine(Ev.Arc, fx, fy, ox, oy, mine);
+        w.damage(o, power, fx, fy, 0);
+        w.afflict(o, bonus ? power * bonus.burn : 0, a.slow, a.stun);
+        [fx, fy] = [ox, oy];
+      }
+      if (bonus) drain(w, e, power * Math.min(3, hit.length), bonus.lifesteal);
+      return true;
+    }
     case Act.Volley: {
       if (t < 0) return false;
       const n = Math.min(50, a.count);
@@ -269,6 +323,7 @@ export function stepCombat(w: World): void {
     const def = w.content.defs[w.def[e]!]!;
     const actions = w.tier[e]! >= TOP_TIER ? def.topActions : def.actions;
     let haste = w.faction[e] === ALLY ? w.mods.of[def.index]!.haste : 1;
+    haste *= w.partHaste[e]!;
     if (def.enrageBelow > 0 && w.hp[e]! < w.maxHp[e]! * def.enrageBelow) haste *= def.enrageHaste;
     for (let i = 0; i < actions.length; i++) {
       const slot = e * MAX_ACTIONS + i;
@@ -282,6 +337,10 @@ export function stepCombat(w: World): void {
       } else if (w.tick < w.noShotUntil[e]!) {
         w.readyAt[slot] = w.tick + RETRY;
       }
+    }
+    for (let i = e * PART_SLOTS; i < (e + 1) * PART_SLOTS && w.parts[i]; i++) {
+      const a = w.content.parts[w.parts[i]! - 1]!.actions[0];
+      if (a && w.tick >= w.partReadyAt[i]!) w.partReadyAt[i] = w.tick + (act(w, e, a) ? Math.max(1, Math.round(a.cooldown / haste)) : RETRY);
     }
   }
 }

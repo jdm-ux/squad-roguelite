@@ -157,3 +157,13 @@ html { font-size: calc(16px * var(--ui, 1)); }
 .tune:hover .tip, .tune:focus-visible .tip { display: block; }
 .tune .tip { left: 50%; right: auto; translate: -50% 0; }
 .screen .tag:empty { display: none; }
+
+/* ---- welded parts ---- */
+.bottom:has(.tunes:not(:empty)) .card .tip { bottom: calc(100% + 4.9rem); } /* clear of the quick orders */
+.member .bolts { position: absolute; z-index: 1; text-shadow: 0 0 0.15rem #000, 0 0 0.15rem #000; left: 0.15rem; top: 0; font-size: 0.6rem; line-height: 0.8rem; letter-spacing: 0.05rem; color: var(--c-rare); }
+.part-label { position: relative; display: flex; align-items: center; gap: 0.35rem; pointer-events: auto; }
+.part-label .icon { width: 2.2rem; height: 2.2rem; }
+.part-label:hover .tip, .part-label:focus-visible .tip { display: block; }
+.part-label .tip { left: 0; right: auto; }
+.tune .pips { font-size: 0.55rem; color: var(--c-gold); }
+.sell-row { flex-wrap: wrap; }

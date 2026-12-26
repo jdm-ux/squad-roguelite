@@ -7,7 +7,7 @@ const LEASH_BASE = 230;
 /** Followers may exceed their own speed to stay with the hero. */
 const CATCH_UP = 1.2;
 const ACCEL = 0.3;
-const KNOCK_DECAY = 0.78;
+export const KNOCK_DECAY = 0.78;
 const SEPARATION = 0.35;
 const MAX_PUSH = 5;
 const CROWD_YIELD = 1.1;

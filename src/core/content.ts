@@ -2,6 +2,7 @@ import heroes from '../content/heroes.json';
 import units from '../content/units.json';
 import enemies from '../content/enemies.json';
 import loot from '../content/loot.json';
+import parts from '../content/parts.json';
 import synergies from '../content/synergies.json';
 import { validateEffects, validateLoot, type LootJson, type SynergyJson } from './loot';
 import { MAX_ACTIONS, MAX_RADIUS, TICK_RATE } from './constants';
@@ -28,7 +29,21 @@ export type ActionJson = StrikeExtras & (
   /** Jump to the farthest visible enemy in range and hit everything around it. */
   | { kind: 'leap'; damage: number; range: number; radius: number; cooldown: number }
   /** Bring the longest-fallen squad member back at once. */
-  | { kind: 'revive'; cooldown: number });
+  | { kind: 'revive'; cooldown: number }
+  /** Pull the farthest visible opponent in range close. Never the hero, never a boss. */
+  | { kind: 'grab'; damage: number; range: number; cooldown: number }
+  /** Lightning that hits the target and jumps on, `count` victims in all. */
+  | { kind: 'arc'; damage: number; range: number; count: number; cooldown: number });
+
+/** Something torn off a big machine and welded to another. The bearer's strength and bonuses apply to its actions. */
+export interface PartJson {
+  id: string;
+  /** Jobs it suits best; only used to suggest a machine. */
+  fits: Role[];
+  /** Share of extra health, damage ignored, and extra speed of all the bearer's actions. */
+  hp?: number; armor?: number; haste?: number;
+  actions: ActionJson[];
+}
 
 export interface UnitJson {
   id: string;
@@ -60,11 +75,11 @@ export interface UnitJson {
   top?: ActionJson[];
 }
 
-export const Act = { Melee: 0, Projectile: 1, Nova: 2, Heal: 3, Taunt: 4, Summon: 5, Slam: 6, Volley: 7, Shield: 8, Leap: 9, Revive: 10 } as const;
+export const Act = { Melee: 0, Projectile: 1, Nova: 2, Heal: 3, Taunt: 4, Summon: 5, Slam: 6, Volley: 7, Shield: 8, Leap: 9, Revive: 10, Grab: 11, Arc: 12 } as const;
 export type ActKind = (typeof Act)[keyof typeof Act];
 const KIND: Record<ActionJson['kind'], ActKind> = {
   melee: Act.Melee, projectile: Act.Projectile, nova: Act.Nova, heal: Act.Heal, taunt: Act.Taunt, summon: Act.Summon,
-  slam: Act.Slam, volley: Act.Volley, shield: Act.Shield, leap: Act.Leap, revive: Act.Revive,
+  slam: Act.Slam, volley: Act.Volley, shield: Act.Shield, leap: Act.Leap, revive: Act.Revive, grab: Act.Grab, arc: Act.Arc,
 };
 
 /** Flat action record: every field always present so the hot loop stays monomorphic. */
@@ -118,11 +133,14 @@ export interface UnitDef {
   topActions: Action[];
 }
 
+export interface PartDef { index: number; id: string; fits: Role[]; hp: number; armor: number; haste: number; actions: Action[] }
+
 export interface Content {
   defs: UnitDef[];
   byId: Map<string, UnitDef>;
   synergies: SynergyJson[];
   loot: LootJson[];
+  parts: PartDef[];
   heroes: UnitDef[];
   units: UnitDef[];
   enemies: UnitDef[];
@@ -134,6 +152,7 @@ export interface ContentJson {
   enemies: UnitJson[];
   loot: LootJson[];
   synergies: SynergyJson[];
+  parts: PartJson[];
 }
 
 const RANK: Record<Role, number> = { hero: 0, support: 1, summoner: 2, ranged: 3, melee: 4, tank: 5 };
@@ -150,6 +169,8 @@ const ACTION_FIELDS: Record<ActionJson['kind'], string[]> = {
   shield: ['amount', 'radius', 'duration', 'cooldown'],
   leap: ['damage', 'range', 'radius', 'cooldown'],
   revive: ['cooldown'],
+  grab: ['damage', 'range', 'cooldown'],
+  arc: ['damage', 'range', 'count', 'cooldown'],
 };
 
 /** Returns readable problems; empty when the content is usable. */
@@ -161,6 +182,13 @@ export function validateContent(json: ContentJson): string[] {
     const v = (obj as Record<string, unknown>)[field];
     if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) errors.push(`${where}: "${field}" must be a positive number`);
   };
+  const checkActions = (where: string, list: ActionJson[]) => list.forEach((a, i) => {
+    const at = `${where}.actions[${i}]`;
+    const fields = ACTION_FIELDS[a.kind];
+    if (!fields) return void errors.push(`${at}: unknown kind "${a.kind}"`);
+    for (const f of fields) positive(at, a, f);
+    if (a.kind === 'summon' && !all.some((o) => o.id === a.unit)) errors.push(`${at}: unknown unit "${a.unit}"`);
+  });
   for (const u of all) {
     const where = u.id || '(missing id)';
     if (!u.id) errors.push('an entry has no id');
@@ -176,13 +204,17 @@ export function validateContent(json: ContentJson): string[] {
     }
     if (u.top && u.top.length > MAX_ACTIONS) errors.push(`${where}: at most ${MAX_ACTIONS} top actions`);
     for (const g of [u.class, ...(u.tags ?? [])]) if (g && !json.synergies.some((s) => s.id === g)) errors.push(`${where}: no synergy called "${g}"`);
-    [...u.actions, ...(u.top ?? [])].forEach((a, i) => {
-      const at = `${where}.actions[${i}]`;
-      const fields = ACTION_FIELDS[a.kind];
-      if (!fields) return void errors.push(`${at}: unknown kind "${a.kind}"`);
-      for (const f of fields) positive(at, a, f);
-      if (a.kind === 'summon' && !all.some((o) => o.id === a.unit)) errors.push(`${at}: unknown unit "${a.unit}"`);
-    });
+    checkActions(where, [...u.actions, ...(u.top ?? [])]);
+  }
+  for (const p of json.parts) {
+    const where = `part ${p.id}`;
+    if (ids.has(p.id)) errors.push(`${where}: duplicate id`);
+    ids.add(p.id);
+    for (const f of ['hp', 'armor', 'haste'] as const) if (p[f] !== undefined) positive(where, p, f);
+    if (!p.actions.length && !p.hp && !p.armor && !p.haste) errors.push(`${where}: does nothing`);
+    if (p.actions.length > 1) errors.push(`${where}: at most 1 action`);
+    if (!p.fits.length || p.fits.some((r) => !ROLES.includes(r))) errors.push(`${where}: "fits" needs known roles`);
+    checkActions(where, p.actions);
   }
   errors.push(...validateLoot(json.loot, all));
   for (const s of json.synergies) for (const l of s.levels) errors.push(...validateEffects(`synergy ${s.id}`, l.effects, all));
@@ -252,10 +284,11 @@ export function compileContent(json: ContentJson): Content {
   });
   const byId = new Map(defs.map((d) => [d.id, d]));
   const group = (list: UnitJson[]) => list.map((u) => byId.get(u.id)!);
-  return { defs, byId, loot: json.loot, synergies: json.synergies, heroes: group(json.heroes), units: group(json.units), enemies: group(json.enemies) };
+  const partDefs = json.parts.map((p, index): PartDef => ({ index, id: p.id, fits: p.fits, hp: p.hp ?? 0, armor: p.armor ?? 0, haste: p.haste ?? 0, actions: p.actions.map(compileAction) }));
+  return { defs, byId, loot: json.loot, parts: partDefs, synergies: json.synergies, heroes: group(json.heroes), units: group(json.units), enemies: group(json.enemies) };
 }
 
-export const contentJson = { heroes, units, enemies, loot, synergies } as unknown as ContentJson;
+export const contentJson = { heroes, units, enemies, loot, synergies, parts } as unknown as ContentJson;
 
 export function loadContent(): Content {
   return compileContent(contentJson);
