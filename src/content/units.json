@@ -1,47 +1,120 @@
 [
   {
-    "id": "guard", "cost": 3, "role": "tank", "hp": 260, "speed": 118, "radius": 13, "mass": 4, "threat": 2.2,
+    "id": "guard", "class": "warden", "tags": ["steady"], "cost": 3, "role": "tank", "hp": 260, "speed": 118, "radius": 13, "mass": 4, "threat": 2.2,
     "actions": [
-      { "kind": "melee", "damage": 12, "range": 12, "cooldown": 1.0, "knockback": 60 },
-      { "kind": "taunt", "radius": 110, "duration": 2.5, "cooldown": 7 }
+      {"kind": "melee", "damage": 12, "range": 12, "cooldown": 1.0, "knockback": 60},
+      {"kind": "taunt", "radius": 110, "duration": 2.5, "cooldown": 7}
+    ],
+    "top": [
+      {"kind": "melee", "damage": 12, "range": 12, "cooldown": 1.0, "knockback": 60},
+      {"kind": "taunt", "radius": 110, "duration": 2.5, "cooldown": 7},
+      {"kind": "shield", "amount": 22, "radius": 150, "cooldown": 6, "duration": 5}
     ]
   },
   {
-    "id": "blade", "cost": 3, "role": "melee", "hp": 130, "speed": 150, "radius": 10, "mass": 1.5,
+    "id": "ward", "class": "warden", "tags": ["spirit"], "cost": 3, "role": "tank", "hp": 220, "speed": 115, "radius": 13, "mass": 4, "threat": 1.8,
     "actions": [
-      { "kind": "melee", "damage": 17, "range": 14, "cooldown": 0.65, "knockback": 25 },
-      { "kind": "nova", "damage": 22, "radius": 58, "cooldown": 5, "minTargets": 3, "knockback": 90 }
+      {"kind": "melee", "damage": 9, "range": 12, "cooldown": 1.0},
+      {"kind": "nova", "damage": 5, "radius": 90, "cooldown": 3, "minTargets": 1, "slow": 2}
+    ],
+    "top": [
+      {"kind": "melee", "damage": 9, "range": 12, "cooldown": 1.0},
+      {"kind": "nova", "damage": 9, "radius": 170, "cooldown": 4, "minTargets": 2, "slow": 2.5, "knockback": -420}
     ]
   },
   {
-    "id": "bow", "cost": 3, "role": "ranged", "hp": 75, "speed": 130, "radius": 9, "mass": 1,
+    "id": "blade", "class": "fighter", "tags": ["swift"], "cost": 3, "role": "melee", "hp": 130, "speed": 150, "radius": 10, "mass": 1.5,
     "actions": [
-      { "kind": "projectile", "damage": 24, "range": 240, "cooldown": 1.0, "speed": 460, "radius": 4 }
+      {"kind": "melee", "damage": 17, "range": 14, "cooldown": 0.65, "knockback": 25},
+      {"kind": "nova", "damage": 22, "radius": 58, "cooldown": 5, "minTargets": 3, "knockback": 90}
+    ],
+    "top": [
+      {"kind": "melee", "damage": 17, "range": 14, "cooldown": 0.65, "knockback": 25},
+      {"kind": "leap", "damage": 30, "range": 300, "radius": 65, "cooldown": 3.5}
     ]
   },
   {
-    "id": "mender", "cost": 4, "role": "support", "hp": 85, "speed": 130, "radius": 9, "mass": 1,
+    "id": "breaker", "class": "fighter", "tags": ["steady"], "cost": 4, "role": "melee", "hp": 190, "speed": 112, "radius": 12, "mass": 3,
     "actions": [
-      { "kind": "heal", "amount": 14, "range": 170, "cooldown": 1.1 },
-      { "kind": "projectile", "damage": 6, "range": 180, "cooldown": 1.4, "speed": 380, "radius": 4 }
+      {"kind": "melee", "damage": 44, "range": 16, "cooldown": 1.9, "knockback": 90, "stun": 0.6}
+    ],
+    "top": [
+      {"kind": "melee", "damage": 44, "range": 16, "cooldown": 1.9, "knockback": 90, "stun": 0.6},
+      {"kind": "nova", "damage": 34, "radius": 120, "cooldown": 5, "minTargets": 2, "stun": 1.5, "knockback": 30}
     ]
   },
   {
-    "id": "caller", "cost": 4, "role": "summoner", "hp": 80, "speed": 125, "radius": 10, "mass": 1,
+    "id": "torch", "class": "fighter", "tags": ["ember"], "cost": 3, "role": "melee", "hp": 150, "speed": 140, "radius": 10, "mass": 1.5,
     "actions": [
-      { "kind": "projectile", "damage": 9, "range": 200, "cooldown": 1.4, "speed": 380, "radius": 4 },
-      { "kind": "summon", "unit": "wisp", "count": 1, "max": 3, "cooldown": 3 }
+      {"kind": "melee", "damage": 8, "range": 14, "cooldown": 0.8},
+      {"kind": "nova", "damage": 10.5, "radius": 56, "cooldown": 1.1, "minTargets": 1}
+    ],
+    "top": [
+      {"kind": "melee", "damage": 8, "range": 14, "cooldown": 0.8},
+      {"kind": "nova", "damage": 15, "radius": 75, "cooldown": 1.6, "minTargets": 1, "ground": 2.5}
     ]
   },
   {
-    "id": "lobber", "cost": 5, "role": "ranged", "hp": 70, "speed": 118, "radius": 10, "mass": 1.2,
+    "id": "bow", "class": "marksman", "tags": ["swift"], "cost": 3, "role": "ranged", "hp": 75, "speed": 130, "radius": 9, "mass": 1,
     "actions": [
-      { "kind": "projectile", "damage": 22, "range": 210, "cooldown": 1.9, "speed": 300, "radius": 6, "splash": 55, "knockback": 40 }
+      {"kind": "projectile", "damage": 24, "range": 240, "cooldown": 1.0, "speed": 460, "radius": 4}
+    ],
+    "top": [
+      {"kind": "projectile", "damage": 30, "range": 380, "cooldown": 1.1, "speed": 700, "radius": 6, "pierce": 12}
     ]
   },
   {
-    "id": "wisp", "role": "melee", "summonOnly": true, "lifetime": 12,
-    "hp": 35, "speed": 175, "radius": 6, "mass": 0.6,
-    "actions": [{ "kind": "melee", "damage": 7, "range": 10, "cooldown": 0.6 }]
+    "id": "lobber", "class": "marksman", "tags": ["ember"], "cost": 5, "role": "ranged", "hp": 70, "speed": 118, "radius": 10, "mass": 1.2,
+    "actions": [
+      {"kind": "projectile", "damage": 19, "range": 210, "cooldown": 1.9, "speed": 300, "radius": 6, "splash": 55, "knockback": 40}
+    ],
+    "top": [
+      {"kind": "projectile", "damage": 24, "range": 230, "cooldown": 1.9, "speed": 320, "radius": 8, "splash": 75, "knockback": 20, "ground": 3}
+    ]
+  },
+  {
+    "id": "chill", "class": "marksman", "tags": ["spirit"], "cost": 4, "role": "ranged", "hp": 70, "speed": 125, "radius": 9, "mass": 1,
+    "actions": [
+      {"kind": "projectile", "damage": 24, "range": 235, "cooldown": 1.1, "speed": 360, "radius": 5, "slow": 1.8}
+    ],
+    "top": [
+      {"kind": "projectile", "damage": 24, "range": 250, "cooldown": 1.5, "speed": 380, "radius": 7, "splash": 70, "slow": 2.5, "stun": 0.5}
+    ]
+  },
+  {
+    "id": "mender", "class": "mystic", "tags": ["steady"], "cost": 4, "role": "support", "hp": 85, "speed": 130, "radius": 9, "mass": 1,
+    "actions": [
+      {"kind": "heal", "amount": 14, "range": 170, "cooldown": 1.1},
+      {"kind": "projectile", "damage": 6, "range": 180, "cooldown": 1.4, "speed": 380, "radius": 4}
+    ],
+    "top": [
+      {"kind": "heal", "amount": 14, "range": 170, "cooldown": 1.1},
+      {"kind": "projectile", "damage": 6, "range": 180, "cooldown": 1.4, "speed": 380, "radius": 4},
+      {"kind": "revive", "cooldown": 5}
+    ]
+  },
+  {
+    "id": "caller", "class": "mystic", "tags": ["spirit"], "cost": 4, "role": "summoner", "hp": 80, "speed": 125, "radius": 10, "mass": 1,
+    "actions": [
+      {"kind": "projectile", "damage": 9, "range": 200, "cooldown": 1.4, "speed": 380, "radius": 4},
+      {"kind": "summon", "unit": "wisp", "count": 1, "max": 3, "cooldown": 3}
+    ],
+    "top": [
+      {"kind": "projectile", "damage": 9, "range": 200, "cooldown": 1.4, "speed": 380, "radius": 4},
+      {"kind": "summon", "unit": "hulk", "count": 1, "max": 1, "cooldown": 5}
+    ]
+  },
+  {
+    "id": "wisp", "tags": ["spirit"], "role": "melee", "summonOnly": true, "lifetime": 12, "hp": 35, "speed": 175, "radius": 6, "mass": 0.6,
+    "actions": [
+      {"kind": "melee", "damage": 7, "range": 10, "cooldown": 0.6}
+    ]
+  },
+  {
+    "id": "hulk", "tags": ["spirit"], "role": "tank", "summonOnly": true, "lifetime": 30, "hp": 190, "speed": 130, "radius": 15, "mass": 6, "threat": 2.5,
+    "actions": [
+      {"kind": "melee", "damage": 14, "range": 14, "cooldown": 0.9, "knockback": 80},
+      {"kind": "taunt", "radius": 120, "duration": 2.5, "cooldown": 6}
+    ]
   }
 ]

@@ -1,0 +1,10 @@
+[
+  {"id": "warden", "levels": [{"at": 5, "effects": [{"kind": "armor", "who": "all", "value": 0.08}]}, {"at": 15, "effects": [{"kind": "armor", "who": "all", "value": 0.17}]}, {"at": 32, "effects": [{"kind": "armor", "who": "all", "value": 0.3}]}]},
+  {"id": "fighter", "levels": [{"at": 5, "effects": [{"kind": "lifesteal", "who": "fighter", "value": 0.1}]}, {"at": 15, "effects": [{"kind": "lifesteal", "who": "fighter", "value": 0.22}]}, {"at": 32, "effects": [{"kind": "lifesteal", "who": "fighter", "value": 0.42}]}]},
+  {"id": "marksman", "levels": [{"at": 5, "effects": [{"kind": "haste", "who": "marksman", "value": 0.15}]}, {"at": 15, "effects": [{"kind": "haste", "who": "marksman", "value": 0.35}]}, {"at": 32, "effects": [{"kind": "haste", "who": "marksman", "value": 0.7}]}]},
+  {"id": "mystic", "levels": [{"at": 5, "effects": [{"kind": "power", "who": "mystic", "value": 0.25}]}, {"at": 15, "effects": [{"kind": "power", "who": "mystic", "value": 0.8}]}, {"at": 32, "effects": [{"kind": "power", "who": "mystic", "value": 1.2}]}]},
+  {"id": "steady", "levels": [{"at": 5, "effects": [{"kind": "shieldPulse", "who": "steady", "value": 0.12}]}, {"at": 15, "effects": [{"kind": "shieldPulse", "who": "steady", "value": 0.25}]}, {"at": 32, "effects": [{"kind": "shieldPulse", "who": "steady", "value": 0.45}]}]},
+  {"id": "swift", "levels": [{"at": 5, "effects": [{"kind": "dodge", "who": "swift", "value": 0.1}]}, {"at": 15, "effects": [{"kind": "dodge", "who": "swift", "value": 0.2}]}, {"at": 32, "effects": [{"kind": "dodge", "who": "swift", "value": 0.35}]}]},
+  {"id": "ember", "levels": [{"at": 5, "effects": [{"kind": "burn", "who": "ember", "value": 0.6}]}, {"at": 15, "effects": [{"kind": "burn", "who": "ember", "value": 1.8}]}, {"at": 32, "effects": [{"kind": "burn", "who": "ember", "value": 3.5}]}]},
+  {"id": "spirit", "levels": [{"at": 5, "effects": [{"kind": "rise", "value": 0.12, "power": 1.5}]}, {"at": 15, "effects": [{"kind": "rise", "value": 0.24, "power": 3.5}]}, {"at": 32, "effects": [{"kind": "rise", "value": 0.4, "power": 7}]}]}
+]

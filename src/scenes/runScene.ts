@@ -23,6 +23,7 @@ export class RunScene extends Phaser.Scene {
   private hud: RunHud | null = null;
   private hudRoot!: HTMLElement;
   private shownWorld: World | null = null;
+  private perks: string[] = [];
   private accumulator = 0;
   private lastFrame = 0;
   private paused = false;
@@ -55,16 +56,26 @@ export class RunScene extends Phaser.Scene {
     this.shownWorld = null;
     this.hud = null;
     this.hudRoot.replaceChildren();
-    this.screens.title((seed) => this.begin(seed || randomSeed()), () => {
+    this.screens.title((seed) => this.choosePerks(seed), () => {
       this.screens.close();
       this.scene.start('battle');
     });
   }
 
+  private choosePerks(seed: string): void {
+    this.run = null;
+    this.hud = null;
+    this.hudRoot.replaceChildren();
+    this.screens.perks(this.perks, (ids) => {
+      this.perks = ids;
+      this.begin(seed || randomSeed());
+    }, () => this.showTitle());
+  }
+
   begin(seed: string): void {
     this.screens.close();
     this.hudRoot.replaceChildren();
-    this.run = new Run(this.content, seed);
+    this.run = new Run(this.content, seed, undefined, undefined, this.perks);
     this.accumulator = 0;
     this.paused = false;
     this.router.takeCommands();
@@ -87,7 +98,7 @@ export class RunScene extends Phaser.Scene {
 
   private command(c: Command): void {
     const { run } = this;
-    if (!run || (run.state !== 'playing' && run.state !== 'choosing')) return;
+    if (!run || run.state === 'won' || run.state === 'lost') return;
     if (c === 'reroll') run.reroll();
     else if (c === 'leave') {
       if (!this.paused) run.leave();
@@ -140,14 +151,20 @@ export class RunScene extends Phaser.Scene {
   }
 
   private openScreenFor(run: Run): void {
-    if (run.state === 'choosing') {
+    if (run.state === 'shrine') {
+      this.screens.shrine(run, (i) => {
+        run.deal(i);
+        this.screens.close();
+        this.hudAt = 0;
+      });
+    } else if (run.state === 'choosing') {
       this.screens.loot(run, (i) => {
         run.chooseLoot(i);
         this.screens.close();
         this.hudAt = 0;
       });
     } else if (run.state === 'won' || run.state === 'lost') {
-      this.screens.end(run, { again: () => this.begin(randomSeed()), same: () => this.begin(run.seed), title: () => this.showTitle() });
+      this.screens.end(run, { again: () => this.choosePerks(''), same: () => this.begin(run.seed), title: () => this.showTitle() });
     }
   }
 

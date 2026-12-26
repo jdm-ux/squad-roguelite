@@ -29,7 +29,19 @@
     "mapFloor": "#565e70",
     "mapEnemy": "#ef6f5e",
     "void": "#15171c",
-    "blast": "#ffb070"
+    "blast": "#ffb070",
+    "burn": "#ff8a3c",
+    "slow": "#8fd3ff",
+    "shield": "#bfe3ff",
+    "zone": "#ff7a33",
+    "warden": "#5b8def",
+    "fighter": "#4fc3d9",
+    "marksman": "#8fd46a",
+    "mystic": "#f4f7fb",
+    "steady": "#c9b38a",
+    "swift": "#7fe0c8",
+    "ember": "#ff9a5c",
+    "spirit": "#b58cf2"
   },
   "sprites": {
     "captain": {"shape": "star", "color": "#ffe08a", "scale": 1.45},
@@ -58,6 +70,16 @@
     "echoBell": {"shape": "ringdot", "color": "#b58cf2"},
     "sharpCup": {"shape": "cross", "color": "#8ff0b8"},
     "bannerPin": {"shape": "square", "color": "#ffe08a"},
-    "smallBand": {"shape": "circle", "color": "#4fc3d9"}
+    "smallBand": {"shape": "circle", "color": "#4fc3d9"},
+    "ward": {"shape": "square", "color": "#8a7bf0"},
+    "breaker": {"shape": "hexagon", "color": "#c9b38a"},
+    "torch": {"shape": "triangle", "color": "#ff8a3c", "scale": 1.25},
+    "chill": {"shape": "chevron", "color": "#8fd3ff", "scale": 1.25},
+    "hulk": {"shape": "octagon", "color": "#c7a8ff"},
+    "shrine": {"shape": "diamond", "color": "#c79bff"},
+    "hotCoals": {"shape": "hexagon", "color": "#ff7a33"},
+    "quickReel": {"shape": "chevron", "color": "#7fe0c8"},
+    "longLamp": {"shape": "ringdot", "color": "#d3bcff"},
+    "oldSigil": {"shape": "star", "color": "#f2c14e"}
   }
 }

@@ -1,21 +1,29 @@
-/** Bot plays whole runs: npm run sim:runs [runs per row] [--builds | --loot] */
+/** Bot plays whole runs: npm run sim:runs [runs per row] [--builds | --loot | --synergies | --perks] */
 import { execFile } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import { promisify } from 'node:util';
 import { TICK_RATE } from '../src/core/constants';
 import { loadContent } from '../src/core/content';
-import { Run } from '../src/core/run';
+import { Rng } from '../src/core/rng';
+import { Run, perkList } from '../src/core/run';
 import { playRun, type Bot } from './bot';
 
 type Opts = ConstructorParameters<typeof Bot>[1];
 const n = Number(process.argv.find((a) => /^\d+$/.test(a)) ?? 30);
 const content = loadContent();
 
-function row(name: string, opts: Opts, lootId?: string): void {
+/** Two perks, varied but repeatable. */
+const randomPerks = (i: number) => {
+  const rng = new Rng(`perks${i}`);
+  const a = rng.pick(perkList).id;
+  return [a, rng.pick(perkList.filter((p) => p.id !== a)).id];
+};
+
+function row(name: string, opts: Opts, lootId?: string, perkIds?: string[]): void {
   let won = 0, min = 0, merges = 0, gold = 0, top = 0, stuck = 0;
   const lostOn: Record<string, number> = {};
   for (let i = 0; i < n; i++) {
-    const run = new Run(content, `runs/${i}`);
+    const run = new Run(content, `runs/${i}`, undefined, undefined, perkIds ?? randomPerks(i));
     if (lootId) run.equip(content.loot.find((l) => l.id === lootId)!);
     playRun(run, opts);
     if (run.state === 'won') won++;
@@ -32,10 +40,15 @@ function row(name: string, opts: Opts, lootId?: string): void {
   console.log(`${name.padEnd(22)} win ${String(Math.round((won / n) * 100)).padStart(3)}%  min${a(min)}  merges${a(merges)}  gold${a(gold)}  tier3${a(top)}  lost: ${JSON.stringify(lostOn)}${stuck ? `  STUCK ${stuck}` : ''}`);
 }
 
-type Row = [name: string, opts: Opts, lootId?: string];
+type Row = [name: string, opts: Opts, lootId?: string, perkIds?: string[]];
 const forSale = content.units.filter((x) => x.cost).map((x) => x.id);
 const only = (...ids: string[]): Row => [`only ${ids.join('+')}`, { only: ids }];
-const rows: Row[] = process.argv.includes('--loot')
+const rows: Row[] = process.argv.includes('--synergies')
+  ? [['no plan', {}], ...content.synergies.map((s): Row => [`focus ${s.id}`, { focus: [s.id] }]),
+    ...[['fighter', 'swift'], ['marksman', 'ember'], ['mystic', 'spirit'], ['warden', 'steady']].map((f): Row => [`focus ${f.join('+')}`, { focus: f }])]
+  : process.argv.includes('--perks')
+  ? [['no perks', {}, undefined, []], ...perkList.map((p): Row => [`only ${p.id}`, {}, undefined, [p.id]])]
+  : process.argv.includes('--loot')
   ? [['no free item', {}], ...content.loot.map((l): Row => [`free ${l.id}`, {}, l.id])]
   : process.argv.includes('--builds')
     ? [['buys anything', {}], ...forSale.map((u): Row => [`no ${u}`, { only: forSale.filter((x) => x !== u) }]),

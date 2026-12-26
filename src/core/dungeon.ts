@@ -7,7 +7,7 @@ export interface LayoutJson {
 }
 export interface FloorJson {
   rooms: number; roomBudget: number; enemyPower: number; enemies: Record<string, number>;
-  chests: number; recruits: number; caches: number; cacheGold: [number, number];
+  chests: number; recruits: number; shrines: number; caches: number; cacheGold: [number, number];
 }
 export interface DungeonJson {
   id: string; boss: string; layout: LayoutJson; floors: FloorJson[];

@@ -1,36 +1,12 @@
-import { ALLY, DT, ENEMY, Ev, MAX_ACTIONS, MAX_RADIUS } from './constants';
+import { ALLY, DT, ENEMY, Ev, MAX_ACTIONS, TOP_TIER } from './constants';
 import { Act, type Action } from './content';
 import type { Mods } from './loot';
+import { found, neighbours } from './nearby';
 import type { World } from './world';
 
 /** Ticks to wait before re-checking an ability that found nothing to do. */
 const RETRY = 6;
 const HEAL_BELOW = 0.95;
-
-/** Shared scratch list filled by gather(). */
-const found = new Int32Array(1024);
-
-/** Living members of `faction` whose edge lies within `radius` of (x, y). */
-function gather(w: World, faction: number, x: number, y: number, radius: number): number {
-  const g = w.grids[faction as 0 | 1];
-  const reach = radius + MAX_RADIUS;
-  const c0 = g.col(x - reach), c1 = g.col(x + reach);
-  const r0 = g.row(y - reach), r1 = g.row(y + reach);
-  let n = 0;
-  for (let r = r0; r <= r1; r++) {
-    // cells of one row are contiguous in items
-    const end = g.cellStart[r * g.cols + c1 + 1]!;
-    for (let i = g.cellStart[r * g.cols + c0]!; i < end; i++) {
-      const o = g.items[i]!;
-      if (!w.alive[o]) continue;
-      const dx = w.x[o]! - x;
-      const dy = w.y[o]! - y;
-      const lim = radius + w.radius[o]!;
-      if (dx * dx + dy * dy <= lim * lim) found[n++] = o;
-    }
-  }
-  return n;
-}
 
 /** Unit direction vectors for volleys, built without trigonometry (see DECISIONS). */
 const SPIN_COS = 0.9921147013144779; // 7.2 degrees: 50 steps to a circle
@@ -49,7 +25,7 @@ const FAN = 0.16;
 function strength(w: World, e: number, mods: Mods | null): number {
   let p = w.power[e]!;
   if (mods) {
-    p *= mods.power[w.content.defs[w.def[e]!]!.role];
+    p *= mods.of[w.def[e]!]!.power;
     if (mods.smallSquad > 0 && w.minions <= mods.smallSquadMax) p *= 1 + mods.smallSquad;
   }
   return p;
@@ -63,7 +39,7 @@ function act(w: World, e: number, a: Action): boolean {
   const theirs = mine === ALLY ? ENEMY : ALLY;
   const t = w.liveTarget(e);
   const mods = mine === ALLY ? w.mods : null;
-  const role = w.content.defs[w.def[e]!]!.role;
+  const bonus = mods ? mods.of[w.def[e]!]! : null;
   const power = a.power * strength(w, e, mods);
 
   switch (a.kind) {
@@ -76,9 +52,10 @@ function act(w: World, e: number, a: Action): boolean {
       if (d - w.radius[e]! - w.radius[t]! > a.range) return false;
       if (a.kind === Act.Melee) {
         w.damage(t, power, x, y, a.knockback);
-        if (mods && mods.lifesteal[role] > 0) w.hp[e] = Math.min(w.maxHp[e]!, w.hp[e]! + power * mods.lifesteal[role]);
+        w.afflict(t, bonus ? power * bonus.burn : 0, a.slow, a.stun);
+        if (bonus) drain(w, e, power, bonus.lifesteal);
         if (mine === ENEMY && w.alive[e]) {
-          const thorns = w.mods.thorns[w.content.defs[w.def[t]!]!.role];
+          const thorns = w.mods.of[w.def[t]!]!.thorns;
           if (thorns > 0) w.damage(e, power * thorns * w.power[t]!, w.x[t]!, w.y[t]!, 0);
         }
       } else {
@@ -90,7 +67,7 @@ function act(w: World, e: number, a: Action): boolean {
         dx += w.vx[t]! * lead;
         dy += w.vy[t]! * lead;
         d = Math.sqrt(dx * dx + dy * dy) || 1;
-        const extra = mods ? mods.extraShots[role] : 0;
+        const extra = bonus ? bonus.extraShots : 0;
         for (let i = 0; i <= extra; i++) {
           const side = Math.ceil(i / 2) * (i & 1 ? 1 : -1) * FAN;
           let ax = dx / d - (dy / d) * side;
@@ -101,7 +78,11 @@ function act(w: World, e: number, a: Action): boolean {
           const s = w.shoot(mine, x, y, ax, ay, a.speed, a.radius, power, a.knockback, a.range * 1.3 + 40);
           if (s < 0) break;
           w.shotSplash[s] = a.splash;
-          w.shotPierce[s] = mods ? mods.pierce[role] : 0;
+          w.shotPierce[s] = a.pierce + (bonus ? bonus.pierce : 0);
+          w.shotBurn[s] = bonus ? power * bonus.burn : 0;
+          w.shotSlow[s] = a.slow;
+          w.shotStun[s] = a.stun;
+          w.shotGround[s] = a.ground;
           w.shotFromHero[s] = e === w.hero ? 1 : 0;
         }
       }
@@ -111,14 +92,20 @@ function act(w: World, e: number, a: Action): boolean {
     }
     case Act.Nova: {
       if (t < 0) return false;
-      const n = gather(w, theirs, x, y, a.radius);
+      const n = neighbours(w, theirs, x, y, a.radius);
       if (n < a.minTargets) return false;
-      for (let i = 0; i < n; i++) w.damage(found[i]!, power, x, y, a.knockback);
+      const hit = found.slice(0, n); // deaths may reuse the scratch list
+      for (const o of hit) {
+        w.damage(o, power, x, y, a.knockback);
+        w.afflict(o, bonus ? power * bonus.burn : 0, a.slow, a.stun);
+      }
+      if (bonus) drain(w, e, power * Math.min(3, n), bonus.lifesteal);
+      if (a.ground > 0) w.addZone(x, y, a.radius, power, theirs, a.ground);
       w.emit(Ev.Nova, x, y, a.radius, w.def[e]!, mine);
       return true;
     }
     case Act.Heal: {
-      const n = gather(w, mine, x, y, a.range);
+      const n = neighbours(w, mine, x, y, a.range);
       let best = -1;
       let worst = HEAL_BELOW;
       for (let i = 0; i < n; i++) {
@@ -144,7 +131,7 @@ function act(w: World, e: number, a: Action): boolean {
     }
     case Act.Taunt: {
       if (t < 0) return false;
-      const n = gather(w, theirs, x, y, a.radius);
+      const n = neighbours(w, theirs, x, y, a.radius);
       if (n < 2) return false;
       for (let i = 0; i < n; i++) {
         const o = found[i]!;
@@ -182,6 +169,48 @@ function act(w: World, e: number, a: Action): boolean {
       });
       return true;
     }
+    case Act.Shield: {
+      if (t < 0) return false;
+      const n = neighbours(w, mine, x, y, a.radius);
+      for (let i = 0; i < n; i++) w.giveShield(found[i]!, power, a.duration);
+      w.emit(Ev.Shield, x, y, a.radius, w.def[e]!, mine);
+      return true;
+    }
+    case Act.Revive: {
+      if (w.fallen <= w.reviveRequests) return false;
+      w.reviveRequests++;
+      return true;
+    }
+    case Act.Leap: {
+      if (t < 0) return false;
+      const n = neighbours(w, theirs, x, y, a.range);
+      let far = -1;
+      let best = 70 * 70; // not worth a jump any closer than this
+      for (let i = 0; i < n; i++) {
+        const o = found[i]!;
+        const d = (w.x[o]! - x) ** 2 + (w.y[o]! - y) ** 2;
+        const home = (w.x[o]! - w.heroX) ** 2 + (w.y[o]! - w.heroY) ** 2;
+        if (d <= best || !w.awake[o] || (mine === ALLY && home > w.leash * w.leash) || !w.map.lineClear(x, y, w.x[o]!, w.y[o]!)) continue;
+        best = d;
+        far = o;
+      }
+      if (far < 0) return false;
+      const d = Math.sqrt(best);
+      const gap = (d - w.radius[e]! - w.radius[far]!) / d;
+      w.emit(Ev.Leap, x, y, w.radius[e]!, w.def[e]!, mine);
+      w.x[e] = x + (w.x[far]! - x) * gap;
+      w.y[e] = y + (w.y[far]! - y) * gap;
+      w.setTarget(e, far);
+      const m = neighbours(w, theirs, w.x[e]!, w.y[e]!, a.radius);
+      const hit = found.slice(0, m);
+      for (const o of hit) {
+        w.damage(o, power, x, y, a.knockback);
+        w.afflict(o, bonus ? power * bonus.burn : 0, a.slow, a.stun);
+      }
+      if (bonus) drain(w, e, power * Math.min(3, m), bonus.lifesteal);
+      w.emit(Ev.Nova, w.x[e]!, w.y[e]!, a.radius, w.def[e]!, mine);
+      return true;
+    }
     case Act.Volley: {
       if (t < 0) return false;
       const n = Math.min(50, a.count);
@@ -195,8 +224,12 @@ function act(w: World, e: number, a: Action): boolean {
   }
 }
 
+function drain(w: World, e: number, damage: number, share: number): void {
+  if (share > 0) w.hp[e] = Math.min(w.maxHp[e]!, w.hp[e]! + damage * share);
+}
+
 function nearest(w: World, faction: number, x: number, y: number, radius: number): number {
-  const n = gather(w, faction, x, y, radius);
+  const n = neighbours(w, faction, x, y, radius);
   let hit = -1;
   let best = Infinity;
   for (let i = 0; i < n; i++) {
@@ -211,9 +244,12 @@ function nearest(w: World, faction: number, x: number, y: number, radius: number
 }
 
 /** Hurt everyone of `faction` inside a circle. */
-function blast(w: World, faction: number, x: number, y: number, radius: number, damage: number, knockback: number): void {
-  const n = gather(w, faction, x, y, radius);
-  for (let i = 0; i < n; i++) w.damage(found[i]!, damage, x, y, knockback);
+function blast(w: World, faction: number, x: number, y: number, radius: number, damage: number, knockback: number, status?: { burn: number; slow: number; stun: number }): void {
+  const hit = found.slice(0, neighbours(w, faction, x, y, radius));
+  for (const o of hit) {
+    w.damage(o, damage, x, y, knockback);
+    if (status) w.afflict(o, status.burn, status.slow, status.stun);
+  }
   w.emit(Ev.Blast, x, y, radius, 0, faction);
 }
 
@@ -229,10 +265,10 @@ export function stepHazards(w: World): void {
 export function stepCombat(w: World): void {
   const high = w.high; // units summoned this tick act next tick
   for (let e = 0; e < high; e++) {
-    if (!w.alive[e] || !w.awake[e]) continue;
+    if (!w.alive[e] || !w.awake[e] || w.tick < w.stunUntil[e]!) continue;
     const def = w.content.defs[w.def[e]!]!;
-    const actions = def.actions;
-    let haste = w.faction[e] === ALLY ? w.mods.haste[def.role] : 1;
+    const actions = w.tier[e]! >= TOP_TIER ? def.topActions : def.actions;
+    let haste = w.faction[e] === ALLY ? w.mods.of[def.index]!.haste : 1;
     if (def.enrageBelow > 0 && w.hp[e]! < w.maxHp[e]! * def.enrageBelow) haste *= def.enrageHaste;
     for (let i = 0; i < actions.length; i++) {
       const slot = e * MAX_ACTIONS + i;
@@ -266,9 +302,11 @@ export function stepProjectiles(w: World): void {
     if (hit < 0 || hit === w.shotLastHit[s]) continue;
     if (w.shotFromHero[s] && w.mods.heroMark > 0) w.markedUntil[hit] = w.tick + Math.round(w.mods.heroMarkSeconds / DT);
     if (w.shotSplash[s]! > 0) {
-      blast(w, foes, x, y, w.shotSplash[s]!, w.shotDamage[s]!, w.shotKnock[s]!);
+      blast(w, foes, x, y, w.shotSplash[s]!, w.shotDamage[s]!, w.shotKnock[s]!, { burn: w.shotBurn[s]!, slow: w.shotSlow[s]!, stun: w.shotStun[s]! });
+      if (w.shotGround[s]! > 0) w.addZone(x, y, w.shotSplash[s]! * 0.8, w.shotDamage[s]! * 0.5, foes, w.shotGround[s]!);
     } else {
       w.damage(hit, w.shotDamage[s]!, w.shotPx[s]!, w.shotPy[s]!, w.shotKnock[s]!);
+      w.afflict(hit, w.shotBurn[s]!, w.shotSlow[s]!, w.shotStun[s]!);
       w.emit(Ev.ShotHit, x, y, w.shotRadius[s]!, 0, w.shotFaction[s]!);
     }
     if (w.shotPierce[s]! > 0) {

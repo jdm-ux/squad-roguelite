@@ -11,12 +11,14 @@ src/
     flow               walking distances to a goal, for paths around walls
     dungeon            floor generator: rooms, corridors, pillars
     run                one playthrough: shop, squad, loot, danger, boss, win and lose
-    merge, loot        three-of-a-kind rule; loot effects as data
+    merge, loot        three-of-a-kind rule; effects as data (loot, perks, synergies)
+    synergy            counts classes and tags, picks active levels
+    nearby             neighbour lookup shared by combat and world
     tilemap            walls, circle collision, line of sight
     world              entity + projectile pools (typed arrays), fixed 30 Hz step
     targeting / movement / combat   the systems the step runs
     sandbox            phase 1 test room: waves and stress scenario
-  content/   JSON: units, enemies, heroes, sandbox (later loot, perks, dungeons, challenges)
+  content/   JSON: units, enemies, heroes, loot, perks, synergies, shrines, dungeons, rules, sandbox (later challenges)
   theme/     theme.json (colors, sprites), strings.json (all names and text)
   input/     the only module that reads devices; exposes intentions (move, pause, zoom)
   render/    Phaser views that read the World and draw it

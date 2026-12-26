@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 
-export type Command = 'buy1' | 'buy2' | 'buy3' | 'buy4' | 'reroll' | 'leave';
+export type Command = 'buy1' | 'buy2' | 'buy3' | 'buy4' | 'buy5' | 'reroll' | 'leave';
 
 /**
  * The only place that reads devices. Everything else asks for intentions, so touch
@@ -20,7 +20,7 @@ export class InputRouter {
     const K = Phaser.Input.Keyboard.KeyCodes;
     this.keys = kb.addKeys({ up: K.UP, down: K.DOWN, left: K.LEFT, right: K.RIGHT, w: K.W, a: K.A, s: K.S, d: K.D }, false) as typeof this.keys;
     kb.on('keydown-ESC', () => (this.pauseQueued = true));
-    const bind: Record<string, Command> = { ONE: 'buy1', TWO: 'buy2', THREE: 'buy3', FOUR: 'buy4', R: 'reroll', E: 'leave' };
+    const bind: Record<string, Command> = { ONE: 'buy1', TWO: 'buy2', THREE: 'buy3', FOUR: 'buy4', FIVE: 'buy5', R: 'reroll', E: 'leave' };
     for (const [key, command] of Object.entries(bind)) kb.on(`keydown-${key}`, (e: KeyboardEvent) => {
       if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) this.commands.push(command);
     });

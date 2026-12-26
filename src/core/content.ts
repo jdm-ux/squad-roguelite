@@ -2,15 +2,19 @@ import heroes from '../content/heroes.json';
 import units from '../content/units.json';
 import enemies from '../content/enemies.json';
 import loot from '../content/loot.json';
-import { validateLoot, type LootJson } from './loot';
+import synergies from '../content/synergies.json';
+import { validateEffects, validateLoot, type LootJson, type SynergyJson } from './loot';
 import { MAX_ACTIONS, MAX_RADIUS, TICK_RATE } from './constants';
 
 export type Role = 'hero' | 'tank' | 'melee' | 'ranged' | 'support' | 'summoner';
 export const ROLES: readonly Role[] = ['hero', 'tank', 'melee', 'ranged', 'support', 'summoner'];
 
-export type ActionJson =
+/** Extras any strike may carry: seconds of slow, stun, or burning ground left behind. */
+export interface StrikeExtras { slow?: number; stun?: number; ground?: number }
+
+export type ActionJson = StrikeExtras & (
   | { kind: 'melee'; damage: number; range: number; cooldown: number; knockback?: number }
-  | { kind: 'projectile'; damage: number; range: number; cooldown: number; speed: number; radius: number; knockback?: number; splash?: number }
+  | { kind: 'projectile'; damage: number; range: number; cooldown: number; speed: number; radius: number; knockback?: number; splash?: number; pierce?: number }
   | { kind: 'nova'; damage: number; radius: number; cooldown: number; minTargets: number; knockback?: number }
   | { kind: 'heal'; amount: number; range: number; cooldown: number }
   | { kind: 'taunt'; radius: number; duration: number; cooldown: number }
@@ -18,11 +22,20 @@ export type ActionJson =
   | { kind: 'slam'; damage: number; range: number; radius: number; windup: number; cooldown: number; knockback?: number }
   /** A ring of shots in all directions. */
   | { kind: 'volley'; damage: number; range: number; count: number; speed: number; radius: number; cooldown: number }
-  | { kind: 'summon'; unit: string; count: number; max: number; cooldown: number };
+  | { kind: 'summon'; unit: string; count: number; max: number; cooldown: number }
+  /** Nearby allies ignore the next `amount` of damage. */
+  | { kind: 'shield'; amount: number; radius: number; duration: number; cooldown: number }
+  /** Jump to the farthest visible enemy in range and hit everything around it. */
+  | { kind: 'leap'; damage: number; range: number; radius: number; cooldown: number }
+  /** Bring the longest-fallen squad member back at once. */
+  | { kind: 'revive'; cooldown: number });
 
 export interface UnitJson {
   id: string;
   role: Role;
+  /** Synergy groups: one class, any number of tags. */
+  class?: string;
+  tags?: string[];
   hp: number;
   speed: number;
   radius: number;
@@ -43,13 +56,15 @@ export interface UnitJson {
   /** Below this share of health, abilities recharge `haste` times as fast. */
   enrage?: { below: number; haste: number };
   actions: ActionJson[];
+  /** Replaces `actions` at the top tier. */
+  top?: ActionJson[];
 }
 
-export const Act = { Melee: 0, Projectile: 1, Nova: 2, Heal: 3, Taunt: 4, Summon: 5, Slam: 6, Volley: 7 } as const;
+export const Act = { Melee: 0, Projectile: 1, Nova: 2, Heal: 3, Taunt: 4, Summon: 5, Slam: 6, Volley: 7, Shield: 8, Leap: 9, Revive: 10 } as const;
 export type ActKind = (typeof Act)[keyof typeof Act];
 const KIND: Record<ActionJson['kind'], ActKind> = {
   melee: Act.Melee, projectile: Act.Projectile, nova: Act.Nova, heal: Act.Heal, taunt: Act.Taunt, summon: Act.Summon,
-  slam: Act.Slam, volley: Act.Volley,
+  slam: Act.Slam, volley: Act.Volley, shield: Act.Shield, leap: Act.Leap, revive: Act.Revive,
 };
 
 /** Flat action record: every field always present so the hot loop stays monomorphic. */
@@ -64,6 +79,10 @@ export interface Action {
   duration: number;
   minTargets: number;
   splash: number;
+  pierce: number;
+  slow: number;
+  stun: number;
+  ground: number;
   summon: number;
   count: number;
   max: number;
@@ -73,6 +92,8 @@ export interface UnitDef {
   index: number;
   id: string;
   role: Role;
+  /** Class and tags together. */
+  groups: string[];
   hp: number;
   speed: number;
   radius: number;
@@ -90,14 +111,17 @@ export interface UnitDef {
   chases: boolean;
   /** Edge-to-edge distance it wants to its target. */
   engageRange: number;
+  topEngageRange: number;
   /** Formation order: low numbers stand closest to the hero. */
   rank: number;
   actions: Action[];
+  topActions: Action[];
 }
 
 export interface Content {
   defs: UnitDef[];
   byId: Map<string, UnitDef>;
+  synergies: SynergyJson[];
   loot: LootJson[];
   heroes: UnitDef[];
   units: UnitDef[];
@@ -109,6 +133,7 @@ export interface ContentJson {
   units: UnitJson[];
   enemies: UnitJson[];
   loot: LootJson[];
+  synergies: SynergyJson[];
 }
 
 const RANK: Record<Role, number> = { hero: 0, support: 1, summoner: 2, ranged: 3, melee: 4, tank: 5 };
@@ -122,6 +147,9 @@ const ACTION_FIELDS: Record<ActionJson['kind'], string[]> = {
   summon: ['count', 'max', 'cooldown'],
   slam: ['damage', 'range', 'radius', 'windup', 'cooldown'],
   volley: ['damage', 'range', 'count', 'speed', 'radius', 'cooldown'],
+  shield: ['amount', 'radius', 'duration', 'cooldown'],
+  leap: ['damage', 'range', 'radius', 'cooldown'],
+  revive: ['cooldown'],
 };
 
 /** Returns readable problems; empty when the content is usable. */
@@ -146,7 +174,9 @@ export function validateContent(json: ContentJson): string[] {
       errors.push(`${where}: needs an "actions" list of at most ${MAX_ACTIONS}`);
       continue;
     }
-    u.actions.forEach((a, i) => {
+    if (u.top && u.top.length > MAX_ACTIONS) errors.push(`${where}: at most ${MAX_ACTIONS} top actions`);
+    for (const g of [u.class, ...(u.tags ?? [])]) if (g && !json.synergies.some((s) => s.id === g)) errors.push(`${where}: no synergy called "${g}"`);
+    [...u.actions, ...(u.top ?? [])].forEach((a, i) => {
       const at = `${where}.actions[${i}]`;
       const fields = ACTION_FIELDS[a.kind];
       if (!fields) return void errors.push(`${at}: unknown kind "${a.kind}"`);
@@ -154,7 +184,8 @@ export function validateContent(json: ContentJson): string[] {
       if (a.kind === 'summon' && !all.some((o) => o.id === a.unit)) errors.push(`${at}: unknown unit "${a.unit}"`);
     });
   }
-  errors.push(...validateLoot(json.loot));
+  errors.push(...validateLoot(json.loot, all));
+  for (const s of json.synergies) for (const l of s.levels) errors.push(...validateEffects(`synergy ${s.id}`, l.effects, all));
   return errors;
 }
 
@@ -178,6 +209,10 @@ export function compileContent(json: ContentJson): Content {
       duration: ticks(get('duration', get('windup'))),
       minTargets: get('minTargets', 1),
       splash: get('splash'),
+      pierce: get('pierce'),
+      slow: Math.round(get('slow') * TICK_RATE),
+      stun: Math.round(get('stun') * TICK_RATE),
+      ground: Math.round(get('ground') * TICK_RATE),
       summon: a.kind === 'summon' ? indexOf(a.unit) : -1,
       count: get('count'),
       max: get('max'),
@@ -186,11 +221,14 @@ export function compileContent(json: ContentJson): Content {
 
   const defs = all.map((u, index): UnitDef => {
     const actions = u.actions.map(compileAction);
-    const strike = actions.find((a) => a.kind === Act.Melee || a.kind === Act.Projectile);
+    const topActions = (u.top ?? u.actions).map(compileAction);
+    const isStrike = (a: Action) => a.kind === Act.Melee || a.kind === Act.Projectile;
+    const strike = actions.find(isStrike);
     return {
       index,
       id: u.id,
       role: u.role,
+      groups: [...(u.class ? [u.class] : []), ...(u.tags ?? [])],
       hp: u.hp,
       speed: u.speed,
       radius: u.radius,
@@ -206,16 +244,18 @@ export function compileContent(json: ContentJson): Content {
       enrageHaste: u.enrage?.haste ?? 1,
       chases: !!strike && (u.role === 'tank' || u.role === 'melee' || u.role === 'ranged'),
       engageRange: strike?.range ?? 0,
+      topEngageRange: topActions.find(isStrike)?.range ?? 0,
       rank: RANK[u.role],
       actions,
+      topActions,
     };
   });
   const byId = new Map(defs.map((d) => [d.id, d]));
   const group = (list: UnitJson[]) => list.map((u) => byId.get(u.id)!);
-  return { defs, byId, loot: json.loot, heroes: group(json.heroes), units: group(json.units), enemies: group(json.enemies) };
+  return { defs, byId, loot: json.loot, synergies: json.synergies, heroes: group(json.heroes), units: group(json.units), enemies: group(json.enemies) };
 }
 
-export const contentJson = { heroes, units, enemies, loot } as unknown as ContentJson;
+export const contentJson = { heroes, units, enemies, loot, synergies } as unknown as ContentJson;
 
 export function loadContent(): Content {
   return compileContent(contentJson);

@@ -31,3 +31,14 @@
 - Boss attacks are announced on the floor and slow enough to walk out of.
 - Rerolls came forward from phase 3, because a shop without them felt stuck.
 - Tuning: a bot that explores everything should win about 70 to 80% of runs, one that rushes well under half.
+
+## Phase 3
+- 10 buyable units. Each has one class (Warden, Fighter, Marksman, Mystic) and one tag (Steady, Swift, Ember, Spirit). Eight synergies with levels at 5, 15 and 32 copies.
+- **Synergies count copies, not bodies:** a tier 2 unit counts 3 and a tier 3 unit counts 9. Merging and synergies pull the same way.
+- The Warden bonus covers every minion; the others help their own group. Spirit raises slain enemies as short-lived wisps, 14 at most.
+- Tier 3 swaps the unit's actions for new ones (leap, stun, freeze, burning ground, revive, a hulk and so on).
+- Pick 2 of 10 perks before a run. The last choice is remembered until the page is closed.
+- One shrine per floor offers 3 of 6 deals, each with a real cost. Walking away is free, but uses it up.
+- The squad holds 16 (was 14), the shop shows 5 units (was 4), and units you already own turn up 3.5 times as often, so plans come together.
+- Fire on fire refreshes instead of piling up, both on enemies and on the ground.
+- Bosses ignore stuns and are slowed by half as much.

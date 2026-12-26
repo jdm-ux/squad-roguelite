@@ -36,6 +36,12 @@ async function open(options, start = 'Crowd test') {
     await page.getByLabel('Seed (optional)').fill('wasd-demo');
   }
   await page.getByRole('button', { name: start, exact: true }).click();
+  if (start === 'Start run') {
+    await page.locator('.perk').nth(3).click();
+    await page.locator('.perk').nth(8).click();
+    await page.screenshot({ path: 'artifacts/perks.png' });
+    await page.getByRole('button', { name: 'Enter the dungeon' }).click();
+  }
   await page.waitForFunction(() => globalThis.squadGame.scene.getScene('battle').sandbox || globalThis.squadGame.scene.getScene('run').run);
   await page.waitForTimeout(500);
   const state = () => page.evaluate(() => {
@@ -115,6 +121,16 @@ async function run() {
   check('selling pays', (await get('(run) => run.gold')) > gold);
 
   await get('(run, w) => { w.heroSafe = true; }');
+  check('perks applied', (await get('(run) => run.perks.length')) === 2);
+  await goTo('shrine');
+  await page.locator('.deal').first().waitFor();
+  await page.screenshot({ path: 'artifacts/shrine.png' });
+  await click('Walk away');
+  await wait(300);
+  await page.locator('.synergy').first().hover();
+  await page.screenshot({ path: 'artifacts/synergy-tip.png' });
+  await page.locator('.shop .card').nth(1).hover();
+  await page.screenshot({ path: 'artifacts/unit-tip.png' });
   await goTo('chest');
   await page.locator('.choice').first().waitFor();
   await page.screenshot({ path: 'artifacts/loot.png' });

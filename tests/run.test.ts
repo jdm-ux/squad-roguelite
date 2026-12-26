@@ -67,7 +67,7 @@ describe('dungeon', () => {
 describe('loot effects', () => {
   const world = (...ids: string[]) => {
     const w = new World(content, new TileMap(40, 30, 32).finalize(), new Rng('L'));
-    w.mods = buildMods(ids.map(loot));
+    w.mods = buildMods(ids.flatMap((id) => loot(id).effects), content.defs);
     w.heroSafe = true;
     return w;
   };
@@ -188,7 +188,7 @@ describe('loot effects', () => {
   });
   it('rejects broken items', () => {
     const bad = [{ id: 'x', effects: [{ kind: 'nope' } as unknown as EffectJson, { kind: 'healStrike', value: -1 } as EffectJson] }];
-    expect(validateLoot(bad).join()).toMatch(/unknown effect.*"value" must be/);
+    expect(validateLoot(bad, content.units).join()).toMatch(/unknown effect.*"value" must be/);
   });
 });
 
@@ -217,7 +217,7 @@ describe('run', () => {
     const r = new Run(content, 'full');
     r.squad = [];
     for (const u of ['guard', 'guard', 'blade', 'blade', 'bow', 'bow', 'mender', 'mender', 'caller', 'caller', 'lobber', 'lobber']) r.addMember(u);
-    r.squad.push(...r.squad.slice(0, 2).map((m, i) => ({ ...m, uid: 900 + i, tier: 2 })));
+    r.squad.push(...r.squad.slice(0, rules.squadCap - r.squad.length).map((m, i) => ({ ...m, uid: 900 + i, tier: 2 })));
     expect(r.squad).toHaveLength(rules.squadCap);
     r.gold = 100;
     r.offers = [{ unit: 'guard', cost: 3, sold: false }];

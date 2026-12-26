@@ -1,0 +1,8 @@
+[
+  {"id": "forge", "cost": {"heroHealth": 0.2}, "reward": {"promote": 1}},
+  {"id": "pact", "cost": {"danger": 2}, "reward": {"loot": 1}},
+  {"id": "mirror", "cost": {"gold": 12}, "reward": {"copy": 1}},
+  {"id": "tithe", "cost": {"sacrifice": 1}, "reward": {"gold": 14}},
+  {"id": "attune", "cost": {"gold": 8}, "reward": {"boost": 8}},
+  {"id": "horn", "cost": {"waves": 2}, "reward": {"gold": 16}}
+]

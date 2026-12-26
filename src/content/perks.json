@@ -1,0 +1,12 @@
+[
+  {"id": "fullPurse", "rules": {"startGold": 14}},
+  {"id": "roomForMore", "rules": {"squadCap": 2, "startGold": -6}},
+  {"id": "freeLook", "rules": {"freeRerolls": 2}},
+  {"id": "wideChoice", "rules": {"lootChoices": 2}},
+  {"id": "bountyHunter", "rules": {"waveGold": 0.75}},
+  {"id": "quickReturn", "rules": {"recoverSeconds": -6}},
+  {"id": "kindred", "rules": {"synergyAll": 5}},
+  {"id": "olderFriend", "rules": {"startPromote": 2}},
+  {"id": "leadByExample", "effects": [{"kind": "power", "who": "hero", "value": 2.5}, {"kind": "pierce", "who": "hero", "value": 2}, {"kind": "haste", "who": "hero", "value": 0.5}]},
+  {"id": "allOut", "effects": [{"kind": "power", "who": "all", "value": 0.35}, {"kind": "armor", "who": "all", "value": -0.25}]}
+]

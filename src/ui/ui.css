@@ -111,3 +111,37 @@ html { font-size: calc(16px * var(--ui, 1)); }
 .end dt { color: var(--c-uiMuted); } .end dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .strip { display: flex; gap: 0.25rem; }
 .alarm { position: absolute; inset: 0; opacity: 0; transition: opacity 0.2s; box-shadow: inset 0 0 7rem 1.5rem var(--c-danger); }
+
+/* ---- synergies, perks, shrines ---- */
+.synergies { position: absolute; left: 0.75rem; top: 7.2rem; width: 14rem; display: grid; gap: 0.15rem; }
+.synergy { position: relative; display: grid; grid-template-columns: 1fr auto 3.2rem; gap: 0.5rem; align-items: center; padding: 0.12rem 0.6rem; border-radius: 0.3rem; background: color-mix(in srgb, var(--c-uiPanel) 80%, transparent); color: var(--c-uiMuted); pointer-events: auto; font-size: 0.8125rem; }
+.synergy.active { color: var(--c-uiText); }
+.synergy.active b, .synergy .marks { color: var(--group); }
+.synergy b { font-weight: 600; }
+.synergy .marks { font-size: 0.65rem; letter-spacing: 0.1rem; }
+.synergy .count { text-align: right; font-variant-numeric: tabular-nums; }
+.tip { z-index: 5; text-align: left; line-height: 1.35; font-size: 0.8125rem; font-weight: 400; color: var(--c-uiText); pointer-events: none; }
+.tip > span { display: block; margin-top: 0.25rem; }
+.tip.side { left: calc(100% + 0.4rem); right: auto; top: 0; bottom: auto; width: 17rem; }
+.tip > .groups { display: flex; }
+.tip .level { color: var(--c-uiMuted); } .tip .level.on { color: var(--c-uiAccent); }
+.tip .members { font-style: italic; color: var(--c-uiMuted); }
+.tip .top { color: var(--c-gold); }
+.synergy:hover .tip, .synergy:focus .tip { display: block; }
+#ui .card, #ui .member { position: relative; }
+.card .tip, .member .tip { left: 50%; right: auto; translate: -50% 0; }
+.squad .member .tip { left: 0; translate: 0 0; }
+.card:hover .tip, .card:focus-visible .tip, .member:hover .tip { display: block; }
+#ui .card:disabled { opacity: 1; color: color-mix(in srgb, var(--c-uiText) 45%, transparent); }
+.card:disabled .icon, .card:disabled > .groups, .card:disabled .cost { opacity: 0.45; }
+.groups { display: flex; gap: 0.35rem; font-size: 0.6875rem; line-height: 1.2; }
+.groups i { font-style: normal; }
+#ui .card { height: 6rem; }
+.perk-grid { display: grid; grid-template-columns: repeat(5, 11.5rem); gap: 0.6rem; }
+#ui .perk { min-height: 8rem; padding: 0.8rem; display: flex; flex-direction: column; gap: 0.4rem; text-align: left; background: var(--c-uiPanel); border: 2px solid var(--c-uiButton); color: var(--c-uiText); }
+#ui .perk[aria-pressed='true'] { background: var(--c-uiButton); color: var(--c-uiText); border-color: var(--c-uiAccent); }
+.perk strong { font-size: 1rem; }
+.perk span { color: var(--c-uiMuted); }
+.screen.perks { background: var(--c-background); }
+#ui .deal { min-height: 9rem; justify-content: center; }
+.used-perks { color: var(--c-uiMuted); }

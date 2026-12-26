@@ -43,7 +43,8 @@ export class WorldView {
   private readonly fxFree: Fx[] = [];
   /** What each unit sprite currently shows, to skip redundant setters. */
   private readonly shownGen = new Uint32Array(MAX_ENTITIES);
-  /** 0 plain, 1 just hit, 2 marked by the hero. */
+  private readonly shields: Img[] = [];
+  /** 0 plain, 1 just hit, 2 marked by the hero, 3 burning, 4 slowed or stunned. */
   private readonly flashing = new Uint8Array(MAX_ENTITIES);
   private readonly allyShot = hex(colors.allyShot);
   private readonly enemyShot = hex(colors.enemyShot);
@@ -73,7 +74,7 @@ export class WorldView {
     });
     this.shownGen.fill(0);
     this.flashing.fill(0);
-    for (const list of [this.units, this.pips, this.barBack, this.barFill, this.shots]) for (const img of list) img.setVisible(false);
+    for (const list of [this.units, this.shields, this.pips, this.barBack, this.barFill, this.shots]) for (const img of list) img.setVisible(false);
     while (this.fx.length) this.retire(this.fx.length - 1);
     for (const t of this.things) t.img.destroy();
     this.things = things.map((thing) => {
@@ -100,6 +101,8 @@ export class WorldView {
         case Ev.Summon: this.addFx('glow', x, y, this.looks[w.evDef[i]!]!.tint, s * 3, s, 0.9, 0.3); break;
         case Ev.Blast: this.addFx('glow', x, y, hex(colors.blast), s * 0.5, s * 1.25, 0.75, 0.25); this.addFx('ring', x, y, hex(colors.blast), s * 0.4, s, 0.8, 0.25); break;
         case Ev.Gold: this.addFx('coins', x, y, hex(colors.gold), 0.28, 0.2, 1, 0.6, 0, true); break;
+        case Ev.Leap: this.addFx('glow', x, y, this.looks[w.evDef[i]!]!.tint, s * 2, s * 0.5, 0.8, 0.3); break;
+        case Ev.Shield: this.addFx('ring', x, y, hex(colors.shield), s * 0.3, s, 0.7, 0.35); break;
         case Ev.Merge: this.addFx('ring', x, y, hex(colors.gold), s, s * 5, 1, 0.6); this.addFx('glow', x, y, hex(colors.gold), s * 5, s * 2, 1, 0.5); break;
         case Ev.ShotHit: this.addFx('glow', x, y, hex(colors.hit), s * 2, s * 3.5, 0.6, 0.12); break;
       }
@@ -129,6 +132,7 @@ export class WorldView {
     const enemyBar = hex(colors.enemyBar);
     for (let e = this.units.length; e < w.high; e++) {
       this.units[e] = this.make(this.unitLayer);
+      this.shields[e] = this.make(this.barLayer).setFrame('ring').setTint(hex(colors.shield)).setAlpha(0.8);
       this.pips[e] = this.make(this.barLayer).setTint(hex(colors.gold)).setScale(0.3);
       this.barBack[e] = this.make(this.barLayer).setTint(hex(colors.barBack));
       this.barFill[e] = this.make(this.barLayer).setOrigin(0, 0.5);
@@ -138,9 +142,10 @@ export class WorldView {
       const back = this.barBack[e]!;
       const fill = this.barFill[e]!;
       const pip = this.pips[e]!;
+      const guard = this.shields[e]!;
       if (e >= w.high || !w.alive[e]) {
         if (img.visible) {
-          img.visible = back.visible = fill.visible = pip.visible = false;
+          img.visible = back.visible = fill.visible = pip.visible = guard.visible = false;
         }
         continue;
       }
@@ -164,6 +169,8 @@ export class WorldView {
       img.setPosition(x, y);
       img.visible = true;
       img.alpha = w.awake[e] ? 1 : 0.5;
+      guard.visible = w.shield[e]! > 0 && w.tick < w.shieldUntil[e]!;
+      if (guard.visible) guard.setPosition(x, y).setScale((w.radius[e]! + 4) / SHAPE_RADIUS);
       pip.visible = w.tier[e]! > 1;
       if (pip.visible) pip.setPosition(x, y + w.radius[e]! + 5);
 
@@ -174,10 +181,10 @@ export class WorldView {
         const want = sinceAct < 10 || !moving ? Math.atan2(w.aimY[e]!, w.aimX[e]!) : Math.atan2(vy, vx);
         img.rotation = Phaser.Math.Angle.RotateTo(img.rotation, want, 0.18);
       }
-      const flash = w.tick - w.lastHitTick[e]! < 3 ? 1 : w.tick < w.markedUntil[e]! ? 2 : 0;
+      const flash = w.tick - w.lastHitTick[e]! < 3 ? 1 : w.tick < w.markedUntil[e]! ? 2 : w.tick < w.burnUntil[e]! ? 3 : w.tick < Math.max(w.slowUntil[e]!, w.stunUntil[e]!) ? 4 : 0;
       if (flash !== this.flashing[e]) {
         this.flashing[e] = flash;
-        img.setTint(flash === 1 ? look.flash : flash === 2 ? blend(look.tint, hex(colors.gold), 0.6) : look.tint);
+        img.setTint(flash === 1 ? look.flash : flash === 0 ? look.tint : blend(look.tint, hex([colors.gold, colors.burn, colors.slow][flash - 2]!), 0.55));
       }
 
       const f = w.hp[e]! / w.maxHp[e]!;
@@ -267,6 +274,11 @@ export class WorldView {
   private drawGround(alpha: number): void {
     const w = this.world;
     const g = this.ground.clear();
+    for (const z of w.zones) {
+      const fade = Math.min(1, (z.until - w.tick) / 20);
+      g.fillStyle(hex(colors.zone), 0.2 * fade).fillCircle(z.x, z.y, z.radius);
+      g.fillStyle(hex(colors.zone), 0.16 * fade).fillCircle(z.x, z.y, z.radius * (0.6 + 0.1 * Math.sin(this.time * 9 + z.x)));
+    }
     for (const h of w.hazards) {
       if (!h.warn) continue;
       const k = Math.min(1, (w.tick - h.from + alpha) / (h.at - h.from));
@@ -281,7 +293,7 @@ export class WorldView {
       if (thing.kind === 'exit') {
         img.setScale(1.5 * pulse);
         img.rotation = this.time;
-      } else img.setScale((thing.kind === 'cache' ? 0.45 : 0.7) * pulse);
+      } else img.setScale((thing.kind === 'cache' ? 0.45 : thing.kind === 'shrine' ? 0.95 : 0.7) * pulse);
     }
   }
 

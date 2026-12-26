@@ -34,6 +34,7 @@
         },
         "chests": 2,
         "recruits": 1,
+        "shrines": 1,
         "caches": 6,
         "cacheGold": [
           3,
@@ -42,8 +43,8 @@
       },
       {
         "rooms": 10,
-        "roomBudget": 40.0,
-        "enemyPower": 1.8,
+        "roomBudget": 42.0,
+        "enemyPower": 1.75,
         "enemies": {
           "runner": 3,
           "grunt": 4,
@@ -52,6 +53,7 @@
         },
         "chests": 2,
         "recruits": 1,
+        "shrines": 1,
         "caches": 6,
         "cacheGold": [
           4,
@@ -60,8 +62,8 @@
       },
       {
         "rooms": 11,
-        "roomBudget": 72.0,
-        "enemyPower": 3.2,
+        "roomBudget": 76.0,
+        "enemyPower": 3.3,
         "enemies": {
           "runner": 3,
           "grunt": 4,
@@ -70,6 +72,7 @@
         },
         "chests": 2,
         "recruits": 1,
+        "shrines": 1,
         "caches": 6,
         "cacheGold": [
           5,

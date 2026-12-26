@@ -1,12 +1,16 @@
 [
-  { "id": "twinString", "effects": [{ "kind": "extraShots", "role": "ranged", "value": 1 }] },
-  { "id": "needleTips", "effects": [{ "kind": "pierce", "role": "ranged", "value": 2 }] },
-  { "id": "spikedPlate", "effects": [{ "kind": "thorns", "role": "tank", "value": 1.2 }] },
-  { "id": "redCharm", "effects": [{ "kind": "lifesteal", "role": "melee", "value": 0.25 }, { "kind": "haste", "role": "melee", "value": 0.15 }] },
+  { "id": "twinString", "effects": [{ "kind": "extraShots", "who": "ranged", "value": 1 }] },
+  { "id": "needleTips", "effects": [{ "kind": "pierce", "who": "ranged", "value": 2 }] },
+  { "id": "spikedPlate", "effects": [{ "kind": "thorns", "who": "tank", "value": 1.2 }] },
+  { "id": "redCharm", "effects": [{ "kind": "lifesteal", "who": "melee", "value": 0.25 }, { "kind": "haste", "who": "melee", "value": 0.15 }] },
   { "id": "lastSpark", "effects": [{ "kind": "deathBlast", "value": 0.8, "radius": 85 }] },
   { "id": "chainFuse", "effects": [{ "kind": "corpseBlast", "value": 0.3, "radius": 60 }] },
-  { "id": "echoBell", "effects": [{ "kind": "extraSummons", "value": 2 }, { "kind": "haste", "role": "summoner", "value": 0.5 }] },
+  { "id": "echoBell", "effects": [{ "kind": "extraSummons", "value": 2 }, { "kind": "haste", "who": "summoner", "value": 0.5 }] },
   { "id": "sharpCup", "effects": [{ "kind": "healStrike", "value": 1.5 }] },
   { "id": "bannerPin", "effects": [{ "kind": "heroMark", "value": 0.4, "seconds": 4 }] },
-  { "id": "smallBand", "effects": [{ "kind": "smallSquad", "max": 7, "value": 0.4 }] }
+  { "id": "smallBand", "effects": [{ "kind": "smallSquad", "max": 7, "value": 0.4 }] },
+  { "id": "hotCoals", "effects": [{ "kind": "burnSpread", "value": 95 }, { "kind": "burn", "who": "ember", "value": 0.4 }] },
+  { "id": "quickReel", "effects": [{ "kind": "dodge", "who": "swift", "value": 0.2 }, { "kind": "haste", "who": "swift", "value": 0.2 }] },
+  { "id": "longLamp", "effects": [{ "kind": "summonLife", "value": 1 }, { "kind": "thorns", "who": "spirit", "value": 0.8 }] },
+  { "id": "oldSigil", "effects": [{ "kind": "boostTop", "value": 10 }] }
 ]

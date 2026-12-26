@@ -7,6 +7,7 @@ import type { Rng } from './rng';
 import type { TileMap } from './tilemap';
 import { stepTargeting } from './targeting';
 import { stepCombat, stepHazards, stepProjectiles } from './combat';
+import { found, neighbours } from './nearby';
 import { stepFormation, stepMovement } from './movement';
 
 /** An area that hits everything inside it at tick `at`. */
@@ -19,6 +20,15 @@ export interface Hazard {
   /** Shown on the ground as a warning. */
   warn: boolean;
 }
+
+/** Burning ground: hurts one side while it lasts. */
+export interface Zone { x: number; y: number; radius: number; dps: number; hits: number; until: number }
+
+const BURN_SECONDS = 3;
+/** Burns and zones bite this often, in ticks. */
+const BURN_EVERY = 10;
+const SLOWED = 0.5;
+const MAX_ZONES = 80;
 
 /** Sleeping enemies notice the hero within this distance, if nothing is in the way. */
 const NOTICE = 285;
@@ -67,6 +77,8 @@ export class World {
   readonly detourY = new Float32Array(MAX_ENTITIES);
   readonly detourUntil = new Int32Array(MAX_ENTITIES);
   /** Merge level, 1 and up. */
+  /** 1 for wisps raised from slain enemies. */
+  readonly riser = new Uint8Array(MAX_ENTITIES);
   readonly tier = new Uint8Array(MAX_ENTITIES);
   /** Multiplies damage and healing. */
   readonly power = new Float32Array(MAX_ENTITIES);
@@ -74,6 +86,13 @@ export class World {
   /** Sleeping enemies stand still until their pack is woken. */
   readonly awake = new Uint8Array(MAX_ENTITIES);
   readonly pack = new Int16Array(MAX_ENTITIES);
+  /** Damage it can still ignore, and until when. */
+  readonly shield = new Float32Array(MAX_ENTITIES);
+  readonly shieldUntil = new Int32Array(MAX_ENTITIES);
+  readonly burnUntil = new Int32Array(MAX_ENTITIES);
+  readonly burnDps = new Float32Array(MAX_ENTITIES);
+  readonly slowUntil = new Int32Array(MAX_ENTITIES);
+  readonly stunUntil = new Int32Array(MAX_ENTITIES);
   readonly markedUntil = new Int32Array(MAX_ENTITIES);
   /** 1 when nothing solid lies between this unit and the hero (refreshed every few ticks). */
   readonly seesHero = new Uint8Array(MAX_ENTITIES);
@@ -96,6 +115,10 @@ export class World {
   readonly shotRadius = new Float32Array(MAX_SHOTS);
   readonly shotDamage = new Float32Array(MAX_SHOTS);
   readonly shotKnock = new Float32Array(MAX_SHOTS);
+  readonly shotBurn = new Float32Array(MAX_SHOTS);
+  readonly shotSlow = new Uint16Array(MAX_SHOTS);
+  readonly shotStun = new Uint16Array(MAX_SHOTS);
+  readonly shotGround = new Uint16Array(MAX_SHOTS);
   readonly shotSplash = new Float32Array(MAX_SHOTS);
   readonly shotPierce = new Uint8Array(MAX_SHOTS);
   readonly shotLastHit = new Int32Array(MAX_SHOTS);
@@ -126,8 +149,16 @@ export class World {
   enemyCount = 0;
 
   hazards: Hazard[] = [];
+  zones: Zone[] = [];
   /** Effects of the equipped loot. */
-  mods: Mods = buildMods([]);
+  mods: Mods;
+  /** Squad members waiting to return (set by the run), and requests to bring them back early. */
+  fallen = 0;
+  reviveRequests = 0;
+  /** Wisps raised from slain enemies. */
+  risen = 0;
+  maxRisen = 14;
+  shieldPulseTicks = 7 * TICK_RATE;
   /** Minions that count toward squad size: not the hero, not temporary summons. */
   minions = 0;
   kills = 0;
@@ -157,9 +188,11 @@ export class World {
     ];
     this.gridAll = new Grid(width, height, GRID_CELL, MAX_ENTITIES);
     this.heroDef = this.requireDef(heroId);
+    this.mods = buildMods([], content.defs);
     this.flow = new FlowField(map);
     this.heroX = startX;
     this.heroY = startY;
+    this.flow.aimAt(startX, startY);
     this.respawnHero();
   }
 
@@ -202,9 +235,11 @@ export class World {
     this.gold[e] = def.gold;
     this.awake[e] = 1;
     this.pack[e] = -1;
-    this.markedUntil[e] = 0;
+    this.markedUntil[e] = this.shieldUntil[e] = this.burnUntil[e] = this.slowUntil[e] = this.stunUntil[e] = 0;
+    this.shield[e] = 0;
+    this.riser[e] = 0;
     this.seesHero[e] = 1;
-    this.expiresAt[e] = def.lifetime ? this.tick + def.lifetime : 0;
+    this.expiresAt[e] = def.lifetime ? this.tick + Math.round(def.lifetime * (faction === ALLY ? 1 + this.mods.summonLife : 1)) : 0;
     this.owner[e] = owner;
     this.ownerGen[e] = owner >= 0 ? this.gen[owner]! : 0;
     this.summons[e] = 0;
@@ -259,9 +294,98 @@ export class World {
     if (!quiet) this.emit(Ev.Death, this.x[e]!, this.y[e]!, this.radius[e]!, this.def[e]!, this.faction[e]!);
   }
 
+  private readonly rising: number[] = [];
+
+  /** Raise queued wisps. Done apart from the kill, so a death never changes the lists being walked. */
+  private raise(): void {
+    for (let i = 0; i < this.rising.length; i += 2) {
+      const def = this.content.byId.get('wisp')!;
+      const e = this.spawn(def, ALLY, this.rising[i]!, this.rising[i + 1]!);
+      if (e < 0) break;
+      const p = this.mods.risePower;
+      this.scale(e, 1, p, p, 1 + (p - 1) * 0.1);
+      this.riser[e] = 1;
+      this.risen++;
+      this.emit(Ev.Summon, this.x[e]!, this.y[e]!, this.radius[e]!, def.index, ALLY);
+    }
+    this.rising.length = 0;
+  }
+
+  private spreadBurn(e: number, radius: number): void {
+    const near = neighbours(this, ENEMY, this.x[e]!, this.y[e]!, radius);
+    for (let i = 0; i < near; i++) {
+      const o = found[i]!;
+      if (o === e) continue;
+      this.burnUntil[o] = Math.max(this.burnUntil[o]!, this.tick + BURN_SECONDS * TICK_RATE);
+      this.burnDps[o] = Math.max(this.burnDps[o]!, this.burnDps[e]!);
+    }
+  }
+
+  /** Status effects a strike leaves behind. Bosses shrug off stuns. */
+  afflict(e: number, burnTotal: number, slow: number, stun: number): void {
+    if (!this.alive[e]) return;
+    if (burnTotal > 0) {
+      // a stronger burn replaces a weaker one; it never stacks without limit
+      const dps = burnTotal / BURN_SECONDS;
+      if (this.tick >= this.burnUntil[e]! || dps > this.burnDps[e]!) this.burnDps[e] = dps;
+      this.burnUntil[e] = this.tick + BURN_SECONDS * TICK_RATE;
+    }
+    if (slow > 0) this.slowUntil[e] = Math.max(this.slowUntil[e]!, this.tick + slow);
+    if (stun > 0 && !this.content.defs[this.def[e]!]!.boss) this.stunUntil[e] = Math.max(this.stunUntil[e]!, this.tick + stun);
+  }
+
+  speedFactor(e: number): number {
+    if (this.tick < this.stunUntil[e]!) return 0;
+    if (this.tick < this.slowUntil[e]!) return this.content.defs[this.def[e]!]!.boss ? 0.75 : SLOWED;
+    return 1;
+  }
+
+  giveShield(e: number, amount: number, ticks: number): void {
+    if (this.tick >= this.shieldUntil[e]! || amount > this.shield[e]!) this.shield[e] = amount;
+    this.shieldUntil[e] = this.tick + ticks;
+  }
+
+  addZone(x: number, y: number, radius: number, dps: number, hits: number, ticks: number): void {
+    // fire on fire burns longer and at the stronger rate; it does not pile up
+    const same = this.zones.find((z) => z.hits === hits && (z.x - x) ** 2 + (z.y - y) ** 2 < (radius * 0.6) ** 2);
+    if (same) {
+      same.until = Math.max(same.until, this.tick + ticks);
+      same.dps = Math.max(same.dps, dps);
+      same.radius = Math.max(same.radius, radius);
+      return;
+    }
+    if (this.zones.length >= MAX_ZONES) this.zones.shift();
+    this.zones.push({ x, y, radius, dps, hits, until: this.tick + ticks });
+  }
+
+  private stepStatus(): void {
+    const share = BURN_EVERY / TICK_RATE;
+    for (let e = 0; e < this.high; e++) {
+      if (!this.alive[e]) continue;
+      if (this.tick < this.burnUntil[e]! && (this.tick + e) % BURN_EVERY === 0) this.damage(e, this.burnDps[e]! * share, 0, 0, 0, true);
+      if (this.faction[e] === ALLY && (this.tick + e * 7) % this.shieldPulseTicks === 0) {
+        const pulse = this.mods.of[this.def[e]!]!.shieldPulse;
+        if (pulse > 0) this.giveShield(e, this.maxHp[e]! * pulse, this.shieldPulseTicks);
+      }
+    }
+    if (this.tick % BURN_EVERY === 0 && this.zones.length) {
+      this.zones = this.zones.filter((z) => this.tick < z.until);
+      for (const z of this.zones) {
+        const n = neighbours(this, z.hits, z.x, z.y, z.radius);
+        const hit = found.slice(0, n);
+        for (const o of hit) this.damage(o, z.dps * share, 0, 0, 0, true);
+      }
+    }
+  }
+
   private lastWords(e: number): void {
     const m = this.mods;
     const ally = this.faction[e] === ALLY;
+    if (this.riser[e]) this.risen--;
+    if (!ally) {
+      if (m.burnSpread > 0 && this.tick < this.burnUntil[e]!) this.spreadBurn(e, m.burnSpread);
+      if (m.rise > 0 && this.risen < this.maxRisen && this.rng.next() < m.rise) this.rising.push(this.x[e]!, this.y[e]!);
+    }
     if (e === this.hero || this.def[e] === this.heroDef.index) return;
     const share = ally ? m.deathBlast : m.corpseBlast;
     if (share <= 0) return;
@@ -273,13 +397,18 @@ export class World {
   }
 
   /** (sx, sy) is where the blow came from; it sets the knockback direction. */
-  damage(e: number, amount: number, sx: number, sy: number, knockback: number): void {
+  damage(e: number, amount: number, sx: number, sy: number, knockback: number, overTime = false): void {
     if (!this.alive[e]) return;
-    this.lastHitTick[e] = this.tick;
+    if (this.faction[e] === ALLY) {
+      const m = this.mods.of[this.def[e]!]!;
+      if (m.dodge > 0 && !overTime && this.rng.next() < m.dodge) return;
+      amount *= 1 - m.armor;
+    }
+    if (!overTime) this.lastHitTick[e] = this.tick;
     if (!this.awake[e]) this.wake(e);
     if (this.tick < this.markedUntil[e]!) amount *= 1 + this.mods.heroMark;
     if (this.faction[e] === ALLY && this.mods.smallSquad > 0 && this.minions <= this.mods.smallSquadMax) amount *= Math.max(0.1, 1 - this.mods.smallSquad);
-    if (knockback > 0) {
+    if (knockback !== 0) {
       const dx = this.x[e]! - sx;
       const dy = this.y[e]! - sy;
       const d = Math.sqrt(dx * dx + dy * dy) || 1;
@@ -288,6 +417,11 @@ export class World {
       this.knockY[e]! += (dy / d) * k;
     }
     if (this.heroSafe && e === this.hero) return;
+    if (this.shield[e]! > 0 && this.tick < this.shieldUntil[e]!) {
+      const soaked = Math.min(this.shield[e]!, amount);
+      this.shield[e]! -= soaked;
+      amount -= soaked;
+    }
     this.hp[e]! -= amount;
     if (this.hp[e]! > 0) return;
     if (this.allSafe) this.hp[e] = this.maxHp[e]!;
@@ -383,10 +517,12 @@ export class World {
 
     stepFormation(this, allies);
     stepTargeting(this);
+    this.stepStatus();
     stepCombat(this);
     stepHazards(this);
     stepMovement(this);
     stepProjectiles(this);
+    this.raise();
   }
 
   private look(e: number): void {

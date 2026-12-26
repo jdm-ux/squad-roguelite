@@ -1,14 +1,32 @@
 import dungeons from '../content/dungeons.json';
-import rules from '../content/rules.json';
+import perks from '../content/perks.json';
+import baseRules from '../content/rules.json';
+import shrines from '../content/shrines.json';
 import { ALLY, ENEMY, Ev, TICK_RATE } from './constants';
 import type { Content, UnitDef } from './content';
 import { generateFloor, type DungeonJson, type FloorJson, type FloorPlan, type Room } from './dungeon';
-import { buildMods, type LootJson } from './loot';
+import { buildMods, type EffectJson, type LootJson } from './loot';
 import { completesMerge, mergeSquad, type Recruit } from './merge';
 import { Rng } from './rng';
+import { countSynergies, synergyEffects, type SynergyState } from './synergy';
 import { World } from './world';
 
-export { rules };
+export { baseRules as rules };
+
+/** Rule changes a perk may make; each number is added to the base rule. */
+export interface PerkRules {
+  startGold?: number; squadCap?: number; freeRerolls?: number; lootChoices?: number; waveGold?: number;
+  recoverSeconds?: number; synergyAll?: number; startPromote?: number;
+}
+export interface PerkJson { id: string; rules?: PerkRules; effects?: EffectJson[] }
+export const perkList = perks as unknown as PerkJson[];
+
+export interface DealCost { gold?: number; heroHealth?: number; danger?: number; sacrifice?: number; waves?: number }
+export interface DealReward { gold?: number; promote?: number; loot?: number; copy?: number; boost?: number }
+/** A shrine offers a few of these: pay the cost, get the reward. */
+export interface DealJson { id: string; cost: DealCost; reward: DealReward }
+export const dealList = shrines as unknown as DealJson[];
+
 export const dungeonList = dungeons as unknown as DungeonJson[];
 
 export interface Member extends Recruit {
@@ -18,21 +36,23 @@ export interface Member extends Recruit {
   /** Floor tick at which a fallen member returns; 0 while on the field. */
   backAt: number;
 }
-export type ThingKind = 'chest' | 'cache' | 'recruit' | 'exit';
+export type ThingKind = 'chest' | 'cache' | 'recruit' | 'shrine' | 'exit';
 export interface Thing { kind: ThingKind; x: number; y: number; used: boolean; amount: number }
 export interface Offer { unit: string; cost: number; sold: boolean }
-export type RunState = 'playing' | 'choosing' | 'won' | 'lost';
+export type RunState = 'playing' | 'choosing' | 'shrine' | 'won' | 'lost';
 /** Moments the interface may want to announce. */
 export type Notice =
   | { kind: 'merge'; unit: string; tier: number }
   | { kind: 'recruit'; unit: string }
+  | { kind: 'synergy'; id: string; level: number }
+  | { kind: 'deal'; id: string }
   | { kind: 'gold'; amount: number }
   | { kind: 'wave' }
   | { kind: 'boss' }
   | { kind: 'floor' };
 
-const TOUCH: Record<ThingKind, number> = { chest: 34, cache: 30, recruit: 34, exit: 46 };
-const MAX_TIER = rules.tiers.length;
+const TOUCH: Record<ThingKind, number> = { chest: 34, cache: 30, recruit: 34, shrine: 38, exit: 46 };
+const MAX_TIER = baseRules.tiers.length;
 const SEE_TILES = 9;
 
 /** One playthrough of a dungeon. Owns the current floor's World and everything that outlives it. */
@@ -46,10 +66,21 @@ export class Run {
   /** Tiles the hero has been near, for the minimap. */
   seen!: Uint8Array;
 
-  gold = rules.startGold;
+  /** Base rules with the chosen perks added. */
+  readonly rules = { ...baseRules, freeRerolls: 0, waveGold: 0, synergyAll: 0, startPromote: 0 };
+  readonly perks: PerkJson[];
+  gold = 0;
   squad: Member[] = [];
   loot: LootJson[] = [];
   choices: LootJson[] = [];
+  synergies: SynergyState[] = [];
+  /** Extra counts bought at shrines, by synergy. */
+  boosts: Record<string, number> = {};
+  deals: DealJson[] = [];
+  /** Danger taken on at shrines; it lasts for the whole run. */
+  extraDanger = 0;
+  /** Share of the hero's health given away at shrines. */
+  heroCut = 0;
   offers: Offer[] = [];
   rerolls = 0;
 
@@ -70,22 +101,33 @@ export class Run {
   private nextWave = 0;
   private endAt = 0;
 
-  constructor(readonly content: Content, readonly seed: string, dungeonId = dungeonList[0]!.id, readonly heroId = content.heroes[0]!.id) {
+  constructor(readonly content: Content, readonly seed: string, dungeonId = dungeonList[0]!.id, readonly heroId = content.heroes[0]!.id, perkIds: readonly string[] = []) {
     const dungeon = dungeonList.find((d) => d.id === dungeonId);
     if (!dungeon) throw new Error(`Unknown dungeon "${dungeonId}"`);
     this.dungeon = dungeon;
+    this.perks = perkIds.slice(0, baseRules.perkPicks).map((id) => {
+      const p = perkList.find((x) => x.id === id);
+      if (!p) throw new Error(`Unknown perk "${id}"`);
+      return p;
+    });
+    for (const p of this.perks) for (const [k, v] of Object.entries(p.rules ?? {})) (this.rules as unknown as Record<string, number>)[k]! += v;
+    this.gold = this.rules.startGold;
     const root = new Rng(seed);
     this.shopRng = root.fork('shop');
     this.lootRng = root.fork('loot');
-    for (const [unit, n] of Object.entries(rules.startSquad)) for (let i = 0; i < n; i++) this.squad.push(this.member(unit));
+    for (const [unit, n] of Object.entries(this.rules.startSquad)) for (let i = 0; i < n; i++) this.squad.push(this.member(unit));
+    for (let i = 0; i < this.rules.startPromote; i++) this.lootRng.pick(this.squad.filter((m) => m.tier === 1)).tier++;
     this.enterFloor(0);
   }
 
   get floor(): FloorJson { return this.dungeon.floors[this.floorIndex]!; }
   get lastFloor(): boolean { return this.floorIndex === this.dungeon.floors.length - 1; }
   /** 0 on arrival, +1 for every stretch of time spent on this floor. Fractions show progress. */
-  get danger(): number { return this.world.tick / (this.dungeon.danger.seconds * TICK_RATE); }
-  get rerollCost(): number { return rules.rerollBase + rules.rerollStep * this.rerolls; }
+  get danger(): number { return this.extraDanger + this.world.tick / (this.dungeon.danger.seconds * TICK_RATE); }
+  get rerollCost(): number {
+    const paid = this.rerolls - this.rules.freeRerolls;
+    return paid < 0 ? 0 : this.rules.rerollBase + this.rules.rerollStep * paid;
+  }
   get atExit(): boolean { return this.things.some((t) => t.kind === 'exit' && this.touching(t)); }
 
   step(moveX: number, moveY: number): void {
@@ -109,8 +151,13 @@ export class Run {
       this.state = 'won';
       return;
     }
-    if (w.tick - w.lastHitTick[w.hero]! > rules.heroRegenDelay * TICK_RATE) {
-      w.hp[w.hero] = Math.min(w.maxHp[w.hero]!, w.hp[w.hero]! + rules.heroRegenPerSecond / TICK_RATE);
+    if (w.tick - w.lastHitTick[w.hero]! > this.rules.heroRegenDelay * TICK_RATE) {
+      w.hp[w.hero] = Math.min(w.maxHp[w.hero]!, w.hp[w.hero]! + this.rules.heroRegenPerSecond / TICK_RATE);
+    }
+    while (w.reviveRequests > 0) {
+      w.reviveRequests--;
+      const next = this.squad.filter((m) => m.backAt && !this.onField(m)).sort((a, b) => a.backAt - b.backAt)[0];
+      if (next) this.deploy(next, 40);
     }
     this.recover();
     this.touchThings();
@@ -122,11 +169,11 @@ export class Run {
 
   canBuy(i: number): boolean {
     const o = this.offers[i];
-    return !!o && !o.sold && this.gold >= o.cost && this.hasRoomFor(o.unit) && (this.state === 'playing' || this.state === 'choosing');
+    return !!o && !o.sold && this.gold >= o.cost && this.hasRoomFor(o.unit) && this.state !== 'won' && this.state !== 'lost';
   }
 
   hasRoomFor(unit: string): boolean {
-    return this.squad.length < rules.squadCap || completesMerge(this.squad, unit, rules.copiesToMerge, MAX_TIER);
+    return this.squad.length < this.rules.squadCap || completesMerge(this.squad, unit, this.rules.copiesToMerge, MAX_TIER);
   }
 
   buy(i: number): boolean {
@@ -148,17 +195,108 @@ export class Run {
   }
 
   sellValue(m: Member): number {
-    const copies = rules.copiesToMerge ** (m.tier - 1);
-    return Math.max(1, Math.floor(this.content.byId.get(m.unit)!.cost * copies * rules.sellShare));
+    const copies = this.rules.copiesToMerge ** (m.tier - 1);
+    return Math.max(1, Math.floor(this.content.byId.get(m.unit)!.cost * copies * this.rules.sellShare));
   }
 
   sell(uid: number): boolean {
     const m = this.squad.find((x) => x.uid === uid);
     if (!m || this.squad.length <= 1) return false;
     this.gold += this.sellValue(m);
+    this.dismiss(m);
+    return true;
+  }
+
+  private dismiss(m: Member): void {
     this.squad = this.squad.filter((x) => x !== m);
     this.withdraw(m);
+    this.refresh();
+  }
+
+  /** Recount synergies and rebuild the squad's active effects. Call after any change to squad, loot or boosts. */
+  private refresh(announce = true): void {
+    const lootEffects = this.loot.flatMap((l) => l.effects);
+    const top = lootEffects.reduce((s, e) => s + (e.kind === 'boostTop' ? e.value : 0), 0);
+    const before = new Map(this.synergies.map((s) => [s.id, s.level]));
+    this.synergies = countSynergies(this.content, this.squad, baseRules.copiesToMerge, this.boosts, this.rules.synergyAll, top);
+    if (announce) for (const s of this.synergies) if (s.level > (before.get(s.id) ?? 0)) this.notices.push({ kind: 'synergy', id: s.id, level: s.level });
+    this.world.mods = buildMods([...this.perks.flatMap((p) => p.effects ?? []), ...lootEffects, ...synergyEffects(this.content, this.synergies)], this.content.defs);
+  }
+
+  // ---------------------------------------------------------------- shrines
+
+  canDeal(i: number): boolean {
+    const d = this.deals[i];
+    if (!d || this.state !== 'shrine') return false;
+    const { cost, reward } = d;
+    if ((cost.gold ?? 0) > this.gold) return false;
+    if (cost.sacrifice && (this.squad.length <= cost.sacrifice || !this.squad.some((m) => m.tier === 1))) return false;
+    if (reward.promote && !this.squad.some((m) => m.tier === 1)) return false;
+    if (reward.copy && !this.copySource()) return false;
+    if (reward.loot && this.loot.length >= this.rules.lootSlots) return false;
     return true;
+  }
+
+  /** Take a deal, or pass -1 to walk away. */
+  deal(i: number): boolean {
+    if (this.state !== 'shrine') return false;
+    if (i < 0) {
+      this.state = 'playing';
+      return true;
+    }
+    if (!this.canDeal(i)) return false;
+    const { id, cost, reward } = this.deals[i]!;
+    this.state = 'playing';
+    this.gold -= cost.gold ?? 0;
+    this.extraDanger += cost.danger ?? 0;
+    for (let n = 0; n < (cost.sacrifice ?? 0); n++) this.dismiss(this.lootRng.pick(this.squad.filter((m) => m.tier === 1)));
+    for (let n = 0; n < (cost.waves ?? 0); n++) this.sendWave();
+    if (cost.heroHealth) {
+      this.heroCut += cost.heroHealth;
+      this.trimHero(1 - cost.heroHealth);
+    }
+    if (reward.gold) this.earn(reward.gold);
+    if (reward.boost) {
+      const best = this.synergies.reduce((a, b) => (b.count > a.count ? b : a));
+      this.boosts[best.id] = (this.boosts[best.id] ?? 0) + reward.boost;
+      this.refresh();
+    }
+    for (let n = 0; n < (reward.promote ?? 0); n++) {
+      const m = this.lootRng.pick(this.squad.filter((x) => x.tier === 1));
+      m.tier++;
+      this.withdraw(m);
+      this.deploy(m, 40);
+      this.settle();
+    }
+    for (let n = 0; n < (reward.copy ?? 0); n++) {
+      const from = this.copySource();
+      if (from) this.addMember(from.unit, from.tier);
+    }
+    this.notices.push({ kind: 'deal', id });
+    if (reward.loot) this.offerLoot();
+    return true;
+  }
+
+  /** The strongest unit below the top tier, if a copy of it would fit. */
+  private copySource(): Member | undefined {
+    const m = this.squad.filter((x) => x.tier < MAX_TIER).sort((a, b) => b.tier - a.tier)[0];
+    if (!m) return undefined;
+    const twins = this.squad.filter((x) => x.unit === m.unit && x.tier === m.tier).length;
+    return this.squad.length < this.rules.squadCap || twins >= baseRules.copiesToMerge - 1 ? m : undefined;
+  }
+
+  private trimHero(factor: number): void {
+    const w = this.world;
+    if (w.hero < 0) return;
+    w.maxHp[w.hero]! *= factor;
+    w.hp[w.hero] = Math.min(w.hp[w.hero]!, w.maxHp[w.hero]!);
+  }
+
+  private offerLoot(): void {
+    const pool = this.content.loot.filter((l) => !this.loot.includes(l));
+    this.choices = [];
+    while (this.choices.length < this.rules.lootChoices && pool.length) this.choices.push(pool.splice(this.lootRng.int(pool.length), 1)[0]!);
+    if (this.choices.length) this.state = 'choosing';
   }
 
   // ---------------------------------------------------------------- loot
@@ -168,15 +306,15 @@ export class Run {
     if (this.state !== 'choosing') return;
     const item = this.choices[i];
     if (item) this.equip(item);
-    else this.earn(rules.lootSkipGold);
+    else this.earn(this.rules.lootSkipGold);
     this.choices = [];
     this.state = 'playing';
   }
 
   equip(item: LootJson): void {
-    if (this.loot.length >= rules.lootSlots) this.loot.shift();
+    if (this.loot.length >= this.rules.lootSlots) this.loot.shift();
     this.loot.push(item);
-    this.world.mods = buildMods(this.loot);
+    this.refresh();
   }
 
   // ---------------------------------------------------------------- floors
@@ -195,7 +333,10 @@ export class Run {
     const { map, start } = this.plan;
     const w = new World(this.content, map, rng.fork('combat'), this.heroId, start.x, start.y);
     this.world = w;
-    w.mods = buildMods(this.loot);
+    w.maxRisen = this.rules.maxRisen;
+    w.shieldPulseTicks = this.rules.shieldPulseSeconds * TICK_RATE;
+    this.refresh(false);
+    this.trimHero(1 - this.heroCut);
     this.goldSeen = this.killsSeen = this.waves = this.rerolls = 0;
     this.boss = -1;
     this.bossAwake = false;
@@ -220,6 +361,10 @@ export class Run {
     for (let i = 0; i < f.recruits && rest.length; i++) {
       const r = rest.splice(this.spawnRng.int(rest.length), 1)[0]!;
       this.things.push({ kind: 'recruit', x: r.x, y: r.y, used: false, amount: 0 });
+    }
+    for (let i = 0; i < f.shrines && rest.length; i++) {
+      const r = rest.splice(this.spawnRng.int(rest.length), 1)[0]!;
+      this.things.push({ kind: 'shrine', x: r.x, y: r.y, used: false, amount: 0 });
     }
     for (let i = 0; i < f.caches; i++) {
       const [x, y] = this.spotIn(this.spawnRng.pick(rooms), 40);
@@ -269,9 +414,9 @@ export class Run {
     const far = this.plan.rooms.filter((r) => w.flow.distanceAt(r.x, r.y) > 16);
     if (!far.length || w.enemyCount > 250) return;
     const room = this.spawnRng.pick(far);
-    const budget = (danger.waveBudget + danger.waveBudgetStep * this.waves) * (1 + this.floorIndex * 0.6);
+    const budget = (danger.waveBudget + danger.waveBudgetStep * (this.waves + this.extraDanger)) * (1 + this.floorIndex * 0.6);
     this.waves++;
-    this.spendBudget(budget, room, -1, this.floor.enemyPower * (1 + danger.statStep * this.danger), danger.waveGold);
+    this.spendBudget(budget, room, -1, this.floor.enemyPower * (1 + danger.statStep * this.danger), danger.waveGold * (1 + this.rules.waveGold));
     this.notices.push({ kind: 'wave' });
   }
 
@@ -296,18 +441,20 @@ export class Run {
 
   // ---------------------------------------------------------------- squad
 
-  addMember(unit: string): void {
+  addMember(unit: string, tier = 1): void {
     const m = this.member(unit);
+    m.tier = tier;
     this.squad.push(m);
     this.deploy(m, 40);
-    const { squad, merged } = mergeSquad(this.squad, rules.copiesToMerge, MAX_TIER);
+    this.settle();
+  }
+
+  /** Carry out any merges that are due, then update synergies. */
+  private settle(): void {
+    const { squad, merged } = mergeSquad(this.squad, this.rules.copiesToMerge, MAX_TIER);
     this.squad = squad;
-    const gone = new Set<number>();
     for (const { into, used } of merged) {
-      for (const u of used) {
-        this.withdraw(u);
-        gone.add(u.uid);
-      }
+      for (const u of used) this.withdraw(u);
       this.withdraw(into); // the old, weaker body
       if (!squad.includes(into)) continue; // merged again straight away
       this.deploy(into, 40);
@@ -316,6 +463,7 @@ export class Run {
       this.stats.merges++;
       this.notices.push({ kind: 'merge', unit: into.unit, tier: into.tier });
     }
+    this.refresh();
   }
 
   private member(unit: string): Member {
@@ -334,7 +482,7 @@ export class Run {
   private deploy(m: Member, spread: number): void {
     const w = this.world;
     const def = this.content.byId.get(m.unit)!;
-    const t = rules.tiers[m.tier - 1]!;
+    const t = this.rules.tiers[m.tier - 1]!;
     let x = w.heroX;
     let y = w.heroY;
     for (let i = 0; i < 12; i++) {
@@ -356,11 +504,14 @@ export class Run {
 
   /** Fallen members come back on their own after a while. */
   private recover(): void {
+    let waiting = 0;
     for (const m of this.squad) {
       if (this.onField(m)) continue;
-      if (!m.backAt) m.backAt = this.world.tick + rules.recoverSeconds * TICK_RATE;
+      waiting++;
+      if (!m.backAt) m.backAt = this.world.tick + this.rules.recoverSeconds * TICK_RATE;
       else if (this.world.tick >= m.backAt) this.deploy(m, 40);
     }
+    this.world.fallen = waiting;
   }
 
   // ---------------------------------------------------------------- helpers
@@ -389,11 +540,14 @@ export class Run {
           this.earn(cost);
           this.notices.push({ kind: 'gold', amount: cost });
         }
+      } else if (t.kind === 'shrine') {
+        const pool = dealList.slice();
+        this.deals = [];
+        while (this.deals.length < this.rules.shrineChoices && pool.length) this.deals.push(pool.splice(this.lootRng.int(pool.length), 1)[0]!);
+        this.state = 'shrine';
+        return;
       } else {
-        const pool = this.content.loot.filter((l) => !this.loot.includes(l));
-        this.choices = [];
-        while (this.choices.length < rules.lootChoices && pool.length) this.choices.push(pool.splice(this.lootRng.int(pool.length), 1)[0]!);
-        if (this.choices.length) this.state = 'choosing';
+        this.offerLoot();
         return;
       }
     }
@@ -403,8 +557,11 @@ export class Run {
 
   private stock(): void {
     const pool = this.forSale();
-    this.offers = Array.from({ length: rules.shopSlots }, () => {
-      const u = this.shopRng.pick(pool);
+    this.offers = Array.from({ length: this.rules.shopSlots }, () => {
+      // units you already own turn up more often, so a plan can come together
+      const weight = (d: UnitDef) => (this.squad.some((m) => m.unit === d.id && m.tier < MAX_TIER) ? this.rules.ownedWeight : 1);
+      let roll = this.shopRng.next() * pool.reduce((s, d) => s + weight(d), 0);
+      const u = pool.find((d) => (roll -= weight(d)) < 0) ?? pool[0]!;
       return { unit: u.id, cost: u.cost, sold: false };
     });
   }

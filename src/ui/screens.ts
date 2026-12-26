@@ -1,5 +1,5 @@
 import type { Run } from '../core/run';
-import { rules } from '../core/run';
+import { perkList, rules } from '../core/run';
 import { TICK_RATE } from '../core/constants';
 import { iconUrl } from '../render/shapes';
 import { aboutOf, howToPlay, nameOf, t } from '../theme';
@@ -31,6 +31,45 @@ export class Screens {
       el('div', { className: 'row-line' }, seed, button(t('title.crowd'), onCrowd)));
   }
 
+  /** Pick perks, then go. `last` keeps the previous choice, so replaying is quick. */
+  perks(last: string[], onGo: (ids: string[]) => void, onBack: () => void): void {
+    const picked = new Set(last);
+    const max = rules.perkPicks;
+    const count = el('p');
+    const go = button(t('perks.go'), () => onGo([...picked]), 'primary big');
+    const cards = perkList.map((p) => {
+      const b = button('', () => {
+        if (picked.has(p.id)) picked.delete(p.id);
+        else {
+          if (picked.size >= max) picked.delete([...picked][0]!); // the oldest pick makes way
+          picked.add(p.id);
+        }
+        sync();
+      }, 'perk');
+      b.append(el('strong', {}, nameOf(p.id)), el('span', {}, aboutOf(p.id)));
+      return { id: p.id, b };
+    });
+    const sync = () => {
+      for (const c of cards) c.b.ariaPressed = String(picked.has(c.id));
+      count.textContent = t('perks.picked', { n: picked.size, max });
+      go.disabled = picked.size < max;
+    };
+    sync();
+    this.show('perks', el('h1', {}, t('perks.title', { n: max })), el('div', { className: 'perk-grid' }, ...cards.map((c) => c.b)),
+      count, el('div', { className: 'row-line' }, go, button(t('perks.back'), onBack)));
+  }
+
+  shrine(run: Run, onPick: (i: number) => void): void {
+    this.show('choose', el('h1', {}, t('shrine.title')),
+      el('div', { className: 'choices' }, ...run.deals.map((d, i) => {
+        const b = button('', () => onPick(i), 'choice deal');
+        b.disabled = !run.canDeal(i);
+        b.append(el('strong', {}, nameOf(d.id)), el('span', {}, aboutOf(d.id)));
+        return b;
+      })),
+      button(t('shrine.leave'), () => onPick(-1)));
+  }
+
   loot(run: Run, onPick: (i: number) => void): void {
     this.show('choose', el('h1', {}, t('run.chooseTitle')),
       el('div', { className: 'choices' }, ...run.choices.map((item, i) => {
@@ -57,6 +96,7 @@ export class Screens {
     this.show(won ? 'end won' : 'end lost', el('h1', {}, t(won ? 'end.won' : 'end.lost')),
       el('dl', {}, ...stats.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, String(v))])),
       strip(run.squad.map((m): [string, number] => [m.unit, m.tier])), strip(run.loot.map((l): [string, number] => [l.id, 1])),
+      el('p', { className: 'used-perks' }, run.perks.map((p) => nameOf(p.id)).join(', ')),
       el('div', { className: 'row-line' }, button(t('end.again'), on.again, 'primary big'), button(t('end.same'), on.same), button(t('end.title'), on.title)));
   }
 }

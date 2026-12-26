@@ -1,7 +1,7 @@
 import { ENEMY, TICK_RATE } from '../core/constants';
-import { rules, type Member, type Notice, type Run } from '../core/run';
+import { rules as baseRules, type Member, type Notice, type Run } from '../core/run';
 import { iconUrl } from '../render/shapes';
-import { aboutOf, colors, nameOf, spriteFor, t } from '../theme';
+import { aboutOf, colors, groupColor, nameOf, spriteFor, t, topOf } from '../theme';
 import { button, el } from './dom';
 import { setText } from './hud';
 
@@ -15,6 +15,20 @@ export interface RunActions {
 }
 
 const icon = (id: string, className = 'icon') => el('img', { src: iconUrl(id), alt: '', className });
+
+/** Small colored names of a unit's class and tags. */
+function groupDots(groups: string[]): HTMLElement {
+  return el('span', { className: 'groups' }, ...groups.map((g) => {
+    const n = el('i', {}, nameOf(g));
+    n.style.color = groupColor(g);
+    return n;
+  }));
+}
+
+function unitTip(run: Run, id: string): HTMLElement {
+  return el('span', { className: 'tip', role: 'tooltip' }, el('strong', {}, nameOf(id)), groupDots(run.content.byId.get(id)!.groups),
+    el('span', {}, aboutOf(id)), el('span', { className: 'top' }, t('run.top', { text: topOf(id) })));
+}
 
 /** Everything on screen during a run. Rebuilds a part only when what it shows has changed. */
 export class RunHud {
@@ -33,6 +47,7 @@ export class RunHud {
   private readonly squadTitle = el('h2');
   private readonly sellRow = el('div', { className: 'sell-row' });
   private readonly shop = el('div', { className: 'shop' });
+  private readonly synergies = el('div', { className: 'synergies' });
   private readonly loot = el('div', { className: 'loot-grid' });
   private readonly pause: HTMLElement;
   private readonly map = el('canvas', { className: 'minimap' });
@@ -53,6 +68,7 @@ export class RunHud {
         this.floor,
         el('div', { className: 'bar hp-bar', title: t('run.health') }, this.hpFill, this.hpText),
         el('div', { className: 'bar danger-bar' }, this.dangerFill, this.dangerText)),
+      this.synergies,
       this.bossBox, this.toasts, this.leave, this.map,
       el('div', { className: 'bottom' },
         el('div', { className: 'panel squad' }, this.squadTitle, this.squad, this.sellRow),
@@ -85,6 +101,7 @@ export class RunHud {
     this.drawShop(run);
     this.drawSquad(run);
     this.drawLoot(run);
+    this.drawSynergies(run);
     for (const n of run.notices.splice(0)) this.announce(n, run);
   }
 
@@ -98,6 +115,8 @@ export class RunHud {
   private announce(n: Notice, run: Run): void {
     switch (n.kind) {
       case 'merge': this.toast(t('run.nMerge', { name: nameOf(n.unit), tier: n.tier }), 'good'); break;
+      case 'synergy': this.toast(t('run.level', { name: nameOf(n.id), n: n.level }), 'good'); break;
+      case 'deal': this.toast(t('run.nDeal', { name: nameOf(n.id) })); break;
       case 'recruit': this.toast(t('run.nRecruit', { name: nameOf(n.unit) }), 'good'); break;
       case 'gold': this.toast(t('run.nGold', { n: n.amount }), 'gold'); break;
       case 'wave': this.toast(t('run.nWave'), 'bad'); break;
@@ -119,25 +138,24 @@ export class RunHud {
     this.refresh(this.shop, key, () => [
       ...run.offers.map((o, i) => {
         const have = own(o.unit);
-        const merges = have >= rules.copiesToMerge - 1;
+        const merges = have >= baseRules.copiesToMerge - 1;
         const note = o.sold ? t('run.sold') : !run.hasRoomFor(o.unit) ? t('run.full') : merges ? t('run.merges') : have ? t('run.owned', { n: have }) : '';
         const b = button('', () => this.on.buy(i), `card${merges && !o.sold ? ' merges' : ''}`);
         b.disabled = !run.canBuy(i);
-        b.title = aboutOf(o.unit);
-        b.append(icon(o.unit), el('strong', {}, nameOf(o.unit)), el('span', { className: 'cost' }, t('run.cost', { n: o.cost })), el('small', {}, note));
+        b.append(unitTip(run, o.unit), icon(o.unit), el('strong', {}, nameOf(o.unit)), el('span', { className: 'cost' }, t('run.cost', { n: o.cost })), groupDots(run.content.byId.get(o.unit)!.groups), el('small', {}, note));
         return b;
       }),
       (() => {
         const b = button('', () => this.on.reroll(), 'card reroll');
         b.disabled = run.gold < run.rerollCost;
-        b.append(el('strong', {}, t('run.reroll')), el('span', { className: 'cost' }, t('run.cost', { n: run.rerollCost })));
+        b.append(el('strong', {}, t('run.reroll')), el('span', { className: 'cost' }, run.rerollCost ? t('run.cost', { n: run.rerollCost }) : t('run.free')));
         return b;
       })(),
     ]);
   }
 
   private drawSquad(run: Run): void {
-    setText(this.squadTitle, t('run.squad', { n: run.squad.length, max: rules.squadCap }));
+    setText(this.squadTitle, t('run.squad', { n: run.squad.length, max: run.rules.squadCap }));
     const wait = (m: Member) => (run.onField(m) ? 0 : Math.max(1, Math.ceil((m.backAt - run.world.tick) / TICK_RATE)));
     const chosen = run.squad.find((m) => m.uid === this.selected);
     const key = run.squad.map((m) => `${m.uid}.${m.tier}.${wait(m)}`).join() + this.selected;
@@ -145,8 +163,10 @@ export class RunHud {
       const down = wait(m);
       const name = t('run.tier', { name: nameOf(m.unit), n: m.tier });
       const b = button('', () => (this.selected = this.selected === m.uid ? -1 : m.uid), `member${down ? ' down' : ''}`);
-      b.title = down ? t('run.back', { name, n: down }) : name;
-      b.ariaLabel = b.title;
+      b.ariaLabel = down ? t('run.back', { name, n: down }) : name;
+      const tip = unitTip(run, m.unit);
+      tip.querySelector('strong')!.textContent = b.ariaLabel;
+      b.append(tip);
       b.ariaPressed = String(m.uid === this.selected);
       b.append(icon(m.unit), el('span', { className: 'pips' }, '●'.repeat(m.tier - 1)));
       if (down) b.append(el('span', { className: 'wait' }, String(down)));
@@ -157,8 +177,26 @@ export class RunHud {
       : []);
   }
 
+  private drawSynergies(run: Run): void {
+    const shown = run.synergies.filter((s) => s.count > 0).sort((a, b) => b.level - a.level || b.count - a.count);
+    this.refresh(this.synergies, shown.map((s) => `${s.id}${s.count}`).join(), () => shown.map((s) => {
+      const levels = run.content.synergies.find((x) => x.id === s.id)!.levels;
+      const tip = el('span', { className: 'tip side', role: 'tooltip' }, el('strong', {}, nameOf(s.id)),
+        ...levels.map((l, i) => {
+          const value = `${Math.round((l.effects[0] as { value: number }).value * 100)}%`;
+          return el('span', { className: `level${i === s.level - 1 ? ' on' : ''}` }, `${l.at}: ${t(`synergy.${s.id}`, { v: value })}`);
+        }),
+        el('span', { className: 'members' }, run.content.units.filter((u) => u.cost > 0 && u.groups.includes(s.id)).map((u) => nameOf(u.id)).join(', ')));
+      const row = el('div', { className: `synergy${s.level ? ' active' : ''}`, tabIndex: 0 },
+        el('b', {}, nameOf(s.id)), el('span', { className: 'marks' }, '◆'.repeat(s.level) + '◇'.repeat(levels.length - s.level)),
+        el('span', { className: 'count' }, s.next ? t('run.count', { n: s.count, next: s.next }) : String(s.count)), tip);
+      row.style.setProperty('--group', groupColor(s.id));
+      return row;
+    }));
+  }
+
   private drawLoot(run: Run): void {
-    this.refresh(this.loot, run.loot.map((l) => l.id).join(), () => Array.from({ length: rules.lootSlots }, (_, i) => {
+    this.refresh(this.loot, run.loot.map((l) => l.id).join(), () => Array.from({ length: run.rules.lootSlots }, (_, i) => {
       const item = run.loot[i];
       if (!item) return el('div', { className: 'slot' });
       const tip = el('span', { className: 'tip', role: 'tooltip' }, el('strong', {}, nameOf(item.id)), aboutOf(item.id));

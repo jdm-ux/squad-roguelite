@@ -1,7 +1,7 @@
 import { ENEMY, TICK_RATE } from '../src/core/constants';
 import { FlowField } from '../src/core/flow';
 import { Rng } from '../src/core/rng';
-import { rules, type Run, type Thing } from '../src/core/run';
+import { type Run, type Thing } from '../src/core/run';
 
 /** A plain, careful player: clears rooms, buys pairs, steps away from trouble. Used for balance and tests. */
 export class Bot {
@@ -13,12 +13,16 @@ export class Bot {
   private goal: { x: number; y: number } | null = null;
   private readonly rng: Rng;
 
-  constructor(private readonly run: Run, private readonly opts: { /** Only buys these. */ only?: string[]; /** Leaves once danger reaches this. */ patience?: number } = {}) {
+  constructor(private readonly run: Run, private readonly opts: { /** Only buys these. */ only?: string[]; /** Leaves once danger reaches this. */ patience?: number; /** Prefers units of these synergies. */ focus?: string[] } = {}) {
     this.rng = new Rng(`${run.seed}/bot`);
   }
 
   step(): void {
     const { run } = this;
+    if (run.state === 'shrine') {
+      const open = run.deals.map((_, i) => i).filter((i) => run.canDeal(i));
+      run.deal(open.length ? this.rng.pick(open) : -1);
+    }
     if (run.state === 'choosing') run.chooseLoot(this.rng.int(run.choices.length));
     if (run.world.tick % 15 === 0) this.shop();
     if (run.world.tick % 5 === 0) this.think();
@@ -33,12 +37,18 @@ export class Bot {
         .map((o, i) => ({ i, o, n: count(o.unit) }))
         .filter(({ i, o }) => run.canBuy(i) && (!this.opts.only || this.opts.only.includes(o.unit)))
         // near the cap, only buy what is heading for a merge
-        .filter(({ n }) => run.squad.length < rules.squadCap - 3 || n > 0)
-        .sort((a, b) => b.n - a.n);
+        .filter(({ n }) => run.squad.length < run.rules.squadCap - 3 || n > 0)
+        .filter(({ o }) => !this.opts.focus || this.taste(o.unit) > 0 || run.squad.length < 6)
+        .sort((a, b) => b.n + this.taste(b.o.unit) - a.n - this.taste(a.o.unit));
       if (!wants.length) break;
       run.buy(wants[0]!.i);
     }
     if (run.gold >= run.rerollCost + 7) run.reroll();
+  }
+
+  private taste(unit: string): number {
+    const groups = this.run.content.byId.get(unit)!.groups;
+    return (this.opts.focus ?? []).filter((f) => groups.includes(f)).length * 3;
   }
 
   private think(): void {
@@ -63,9 +73,9 @@ export class Bot {
       if (d < near) { near = d; nx = dx; ny = dy; }
     }
     if (near < 95) return this.head(nx, ny);
-    if (near < 330) return;
+    if (near < 260) return;
     // let most of the squad recover before opening the next room
-    if (run.squad.filter((m) => run.onField(m)).length < run.squad.length * 0.7) return;
+    if (run.danger < 7 && run.squad.filter((m) => run.onField(m)).length < run.squad.length * 0.7) return;
 
     const rooms = run.plan.rooms;
     for (const r of rooms) if (Math.hypot(r.x - w.heroX, r.y - w.heroY) < 60) this.visited.add(r.index);
@@ -98,5 +108,5 @@ export class Bot {
 
 export function playRun(run: Run, opts: ConstructorParameters<typeof Bot>[1] = {}, maxMinutes = 25): void {
   const bot = new Bot(run, opts);
-  while ((run.state === 'playing' || run.state === 'choosing') && run.stats.ticks < maxMinutes * 60 * TICK_RATE) bot.step();
+  while (run.state !== 'won' && run.state !== 'lost' && run.stats.ticks < maxMinutes * 60 * TICK_RATE) bot.step();
 }

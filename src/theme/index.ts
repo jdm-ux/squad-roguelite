@@ -22,6 +22,15 @@ export function aboutOf(id: string): string {
   return (strings.about as Record<string, string>)[id] ?? '';
 }
 
+export function topOf(id: string): string {
+  return (strings.top as Record<string, string>)[id] ?? '';
+}
+
+/** Color of a class or tag. */
+export function groupColor(id: string): string {
+  return (colors as Record<string, string>)[id] ?? colors.uiMuted;
+}
+
 export const howToPlay: readonly string[] = strings.title.how;
 
 /** Look up player-facing text by dotted key and fill in {placeholders}. */

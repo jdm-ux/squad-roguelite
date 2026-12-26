@@ -1,4 +1,4 @@
-import { ALLY, DT, MAX_ENTITIES, MAX_RADIUS } from './constants';
+import { ALLY, DT, MAX_ENTITIES, MAX_RADIUS, TOP_TIER } from './constants';
 import type { CollisionHit } from './tilemap';
 import type { World } from './world';
 
@@ -144,7 +144,7 @@ export function stepMovement(w: World): void {
         gx = w.x[target]! - x;
         gy = w.y[target]! - y;
         const gap = Math.sqrt(gx * gx + gy * gy) - w.radius[e]! - w.radius[target]!;
-        moving = gap > def.engageRange * 0.85 || w.tick < w.noShotUntil[e]!;
+        moving = gap > (w.tier[e]! >= TOP_TIER ? def.topEngageRange : def.engageRange) * 0.85 || w.tick < w.noShotUntil[e]!;
         w.settled[e] = 0;
       } else if (isAlly) {
         gx = w.heroX + w.slotX[e]! - x;
@@ -187,6 +187,12 @@ export function stepMovement(w: World): void {
         wx = gx * speed;
         wy = gy * speed;
       }
+    }
+
+    if (e !== w.hero) {
+      const pace = w.speedFactor(e);
+      wx *= pace;
+      wy *= pace;
     }
 
     const accel = e === w.hero ? 0.5 : ACCEL;

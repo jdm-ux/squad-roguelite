@@ -27,6 +27,9 @@ async function watch(floor) {
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto('http://localhost:4180/');
   await page.getByRole('button', { name: 'Start run' }).click();
+  await page.locator('.perk').nth(1).click();
+  await page.locator('.perk').nth(5).click();
+  await page.getByRole('button', { name: 'Enter the dungeon' }).click();
   await page.waitForFunction(() => globalThis.squadGame.scene.getScene('run').run);
   await page.evaluate(async (target) => {
     const { Bot } = await import('/tools/bot.ts');
@@ -51,7 +54,7 @@ async function watch(floor) {
   for (let i = 0; i < shots; i++) {
     await page.waitForTimeout(5000);
     await page.screenshot({ path: `artifacts/bot-f${floor + 1}-${i}.png` });
-    if (await page.locator('.choice').first().isVisible()) await page.locator('.choice').first().click();
+    if (await page.locator('.choice').first().isVisible()) await page.locator('.choice:enabled').first().click();
   }
   console.log(`floor ${floor + 1}:`, await page.evaluate(() => { const r = globalThis.squadGame.scene.getScene('run').run; return `${r.state}, floor ${r.floorIndex + 1}, ${r.squad.length} in squad, ${r.gold} gold`; }));
 }
