@@ -1,0 +1,23 @@
+{
+  "colors": {
+    "background": "#15171c", "floorA": "#23262e", "floorB": "#262a33", "wall": "#4a5160", "wallTop": "#5c6476",
+    "allyBar": "#6fd3a6", "enemyBar": "#ef6f5e", "barBack": "#0c0d10",
+    "heal": "#8ff0b8", "taunt": "#f5d76e", "ring": "#ffffff", "hit": "#ffffff",
+    "allyShot": "#d8f1ff", "enemyShot": "#ff9a5c", "leash": "#8fa3c4",
+    "uiPanel": "#1d2027", "uiText": "#e9ebf0", "uiMuted": "#a0a7b5", "uiButton": "#323845",
+    "uiAccent": "#f2c14e", "uiGood": "#6fd3a6", "uiBad": "#ef6f5e"
+  },
+  "sprites": {
+    "captain": { "shape": "star", "color": "#ffe08a", "scale": 1.45 },
+    "guard": { "shape": "square", "color": "#5b8def" },
+    "blade": { "shape": "triangle", "color": "#4fc3d9", "scale": 1.25 },
+    "bow": { "shape": "chevron", "color": "#8fd46a", "scale": 1.25 },
+    "mender": { "shape": "cross", "color": "#f4f7fb", "scale": 1.15 },
+    "caller": { "shape": "ringdot", "color": "#b58cf2", "scale": 1.1 },
+    "wisp": { "shape": "circle", "color": "#d3bcff" },
+    "grunt": { "shape": "circle", "color": "#d9574a" },
+    "runner": { "shape": "triangle", "color": "#f08a4b", "scale": 1.3 },
+    "spitter": { "shape": "diamond", "color": "#e0569b", "scale": 1.2 },
+    "brute": { "shape": "hexagon", "color": "#a93a3a" }
+  }
+}

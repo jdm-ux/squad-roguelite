@@ -1,0 +1,6 @@
+[
+  {
+    "id": "captain", "role": "hero", "hp": 120, "speed": 190, "radius": 11, "mass": 50, "threat": 0.6,
+    "actions": [{ "kind": "projectile", "damage": 8, "range": 200, "cooldown": 0.8, "speed": 460, "radius": 4 }]
+  }
+]

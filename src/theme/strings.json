@@ -1,0 +1,29 @@
+{
+  "title": "Squad Roguelite",
+  "names": {
+    "captain": "Captain",
+    "guard": "Guard", "blade": "Blade", "bow": "Bow", "mender": "Mender", "caller": "Caller", "wisp": "Wisp",
+    "grunt": "Grunt", "runner": "Runner", "spitter": "Spitter", "brute": "Brute"
+  },
+  "hud": {
+    "controls": "WASD or arrows to move. Mouse wheel to zoom. Esc to pause.",
+    "paused": "Paused",
+    "resume": "Resume",
+    "heroDown": "Hero down. Back in {seconds}...",
+    "wave": "Wave {n}"
+  },
+  "debug": {
+    "title": "Debug", "hide": "Hide", "show": "Debug",
+    "fps": "FPS", "frameP99": "Slowest 1% frame", "simMs": "Logic per tick", "cpuMs": "CPU per frame",
+    "allies": "Minions", "enemies": "Enemies", "shots": "Shots", "seed": "Seed", "ms": "{n} ms",
+    "spawnAllies": "Spawn minions", "spawnEnemies": "Spawn enemies", "scenario": "Scenario", "options": "Options",
+    "add": "+{n}", "reset": "Reset room", "newSeed": "New seed", "clearEnemies": "Clear enemies",
+    "stress": "Run speed test ({a} vs {e})",
+    "waves": "Enemy waves", "heroSafe": "Hero can't be hurt", "allSafe": "Nobody dies", "leash": "Show squad range",
+    "speed": "Speed {n}x",
+    "stressRunning": "Speed test: {seconds}s left",
+    "stressPass": "PASS: {fps} fps average, slowest 1% {p99} ms, {a} vs {e}",
+    "stressFail": "BELOW 60: {fps} fps average, slowest 1% {p99} ms, {a} vs {e}",
+    "stressVoid": "Speed test cancelled. Keep the game visible and unpaused while it runs."
+  }
+}

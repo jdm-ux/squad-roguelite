@@ -1,0 +1,43 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--c-background); }
+html { font-size: calc(16px * var(--ui, 1)); }
+#game canvas { display: block; }
+#ui { position: fixed; inset: 0; pointer-events: none; color: var(--c-uiText); font: 0.875rem/1.4 system-ui, sans-serif; }
+#ui button, #ui label, #ui .panel { pointer-events: auto; }
+#ui button {
+  font: inherit; color: inherit; background: var(--c-uiButton); border: 0; border-radius: 0.3rem;
+  padding: 0.3rem 0.6rem; cursor: pointer;
+}
+#ui button:hover { filter: brightness(1.25); }
+#ui button:active { filter: brightness(0.9); }
+#ui button:focus-visible, #ui input:focus-visible { outline: 2px solid var(--c-uiAccent); outline-offset: 1px; }
+#ui button[aria-pressed='true'], #ui button.primary { background: var(--c-uiAccent); color: #1a1c22; }
+
+.debug-wrap { position: absolute; top: 0.75rem; right: 0.75rem; bottom: 0.75rem; display: flex; flex-direction: column; align-items: flex-end; gap: 0.5rem; pointer-events: none; }
+.panel { background: color-mix(in srgb, var(--c-uiPanel) 92%, transparent); border-radius: 0.5rem; padding: 0.75rem; }
+.debug { width: 17.5rem; box-sizing: border-box; overflow-y: auto; scrollbar-width: thin; }
+.debug[hidden] { display: none; }
+.debug h2 { font-size: 0.8125rem; font-weight: 600; color: var(--c-uiMuted); margin: 0.75rem 0 0.35rem; }
+.debug { padding-top: 0; }
+.debug dl { position: sticky; top: 0; z-index: 1; padding: 0.6rem 0 0.4rem; background: var(--c-uiPanel); display: grid; grid-template-columns: 1fr auto; gap: 0 0.75rem; margin: 0; }
+.debug dt { color: var(--c-uiMuted); }
+.debug dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.debug .fps { font-size: 1.25rem; font-weight: 700; line-height: 1.1; }
+.debug .row { display: grid; grid-template-columns: 1fr 3.1rem 3.1rem; gap: 0.3rem; align-items: center; margin-bottom: 0.25rem; }
+.debug .row button { padding-inline: 0; }
+.debug .name { display: flex; align-items: center; gap: 0.45rem; }
+.debug .dot { width: 0.7rem; height: 0.7rem; border-radius: 50%; }
+.debug .buttons { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.debug .wide { width: 100%; margin-bottom: 0.3rem; }
+.debug label { display: flex; align-items: center; gap: 0.45rem; padding: 0.12rem 0; cursor: pointer; }
+.debug input { accent-color: var(--c-uiAccent); width: 1rem; height: 1rem; margin: 0; }
+.result { margin: 0.35rem 0 0; }
+.result.pass { color: var(--c-uiGood); }
+.result.fail { color: var(--c-uiBad); }
+
+.hint { position: absolute; left: 0.9rem; bottom: 0.75rem; color: var(--c-uiMuted); margin: 0; }
+.wave { position: absolute; left: 0.9rem; top: 0.75rem; font-size: 1.125rem; font-weight: 600; margin: 0; }
+.banner { position: absolute; left: 50%; top: 22%; transform: translate(-50%, -50%); font-size: 1.5rem; font-weight: 700; margin: 0; text-align: center; }
+.pause { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 0.9rem; background: rgb(0 0 0 / 0.45); pointer-events: auto; }
+.pause[hidden], .banner[hidden] { display: none; }
+.pause h1 { margin: 0; font-size: 2rem; }
+#ui .pause button { font-size: 1.05rem; padding: 0.5rem 1.4rem; }

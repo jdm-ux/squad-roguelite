@@ -1,0 +1,14 @@
+{
+  "map": { "cols": 60, "rows": 36, "tile": 32 },
+  "startSquad": { "guard": 3, "blade": 4, "bow": 4, "mender": 2, "caller": 1 },
+  "waves": {
+    "interval": 9, "firstDelay": 2, "baseBudget": 12, "budgetPerWave": 4, "maxAlive": 300,
+    "costs": { "runner": 1, "grunt": 2, "spitter": 3, "brute": 9 },
+    "unlockWave": { "runner": 1, "grunt": 1, "spitter": 2, "brute": 4 }
+  },
+  "stress": {
+    "allies": { "guard": 20, "blade": 28, "bow": 32, "mender": 12, "caller": 8 },
+    "enemies": { "grunt": 130, "runner": 100, "spitter": 50, "brute": 20 },
+    "allyCount": 100, "enemyCount": 300, "warmupSeconds": 3, "measureSeconds": 12
+  }
+}

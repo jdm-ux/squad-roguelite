@@ -1,0 +1,21 @@
+[
+  {
+    "id": "grunt", "role": "melee", "hp": 60, "speed": 82, "radius": 10, "mass": 1,
+    "actions": [{ "kind": "melee", "damage": 7, "range": 10, "cooldown": 0.95 }]
+  },
+  {
+    "id": "runner", "role": "melee", "hp": 28, "speed": 138, "radius": 7, "mass": 0.6,
+    "actions": [{ "kind": "melee", "damage": 4, "range": 9, "cooldown": 0.6 }]
+  },
+  {
+    "id": "spitter", "role": "ranged", "hp": 42, "speed": 76, "radius": 9, "mass": 1,
+    "actions": [{ "kind": "projectile", "damage": 8, "range": 190, "cooldown": 1.7, "speed": 230, "radius": 5 }]
+  },
+  {
+    "id": "brute", "role": "tank", "hp": 380, "speed": 58, "radius": 20, "mass": 8,
+    "actions": [
+      { "kind": "melee", "damage": 22, "range": 14, "cooldown": 1.5, "knockback": 130 },
+      { "kind": "nova", "damage": 14, "radius": 78, "cooldown": 6, "minTargets": 3, "knockback": 170 }
+    ]
+  }
+]
